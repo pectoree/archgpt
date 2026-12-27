@@ -287,11 +287,11 @@ export function registerRpSftpTools(server: McpServer): void {
           content: [{
             type: 'text',
             text: JSON.stringify({
-              deployed: true,
+              success: true,
               remoteFile: target,
               backupFile: backup,
               previous: before,
-              deployed: after,
+              newFile: after,
               verified: true,
               restart: 'manual_panel_only',
               nextStep: 'Restart server RP dari panel hosting, lalu jalankan rp_sftp_log_tail untuk memeriksa log.',
