@@ -34,9 +34,7 @@ function resolveHostFingerprints(host: string, port: number): string[] {
   }
 
   const knownHosts = process.env.RP_SFTP_KNOWN_HOSTS?.trim();
-  if (!knownHosts) {
-    throw new Error('Atur RP_SFTP_HOST_FINGERPRINT atau RP_SFTP_KNOWN_HOSTS untuk verifikasi host key.');
-  }
+  if (!knownHosts) return []; // Bootstrap mode: discover once, print the pin, and reject this connection.
   const acceptedHosts = new Set([host, `[${host}]:${port}`]);
   const pins: string[] = [];
   for (const line of knownHosts.split(/\\r?\\n/)) {
@@ -102,7 +100,14 @@ async function connectSftp(): Promise<SftpConnection> {
       hostHash: 'sha256',
       hostVerifier: (hash: Buffer | string) => {
         const actual = fingerprintValue(Buffer.isBuffer(hash) ? hash.toString('base64') : String(hash));
-        return expectedFingerprints.includes(actual);
+        if (expectedFingerprints.length === 0) {
+          console.error(`[RP SFTP] FINGERPRINT_REQUIRED host=${host} port=${port} value=SHA256:${actual}`);
+          console.error('[RP SFTP] Connection rejected. Verify this fingerprint independently, then set RP_SFTP_HOST_FINGERPRINT.');
+          return false;
+        }
+        const accepted = expectedFingerprints.includes(actual);
+        if (!accepted) console.error(`[RP SFTP] HOST_KEY_MISMATCH host=${host} port=${port} presented=SHA256:${actual}`);
+        return accepted;
       },
     });
   });
