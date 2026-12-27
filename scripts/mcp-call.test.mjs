@@ -1,0 +1,97 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { ALLOWED_TOOLS, assertAllowedTool, assertUniqueId, callMcpTool, writeResult } from "./mcp-call.mjs";
+
+const PNG = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
+const KEY = "mock-api-key-never-log";
+const PATH_MARKER = "[MOCK]";
+
+function mockGateway(options = {}) {
+  let initialized = false;
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString("utf8");
+    if (req.headers.authorization !== "Bearer " + KEY) { res.writeHead(401); res.end("bad auth"); return; }
+    if (req.url !== "/mcp/" + SECRET) { res.writeHead(404); res.end("bad path"); return; }
+    if (body.includes("notifications/initialized")) { res.writeHead(202); res.end(); return; }
+    const payload = JSON.parse(body);
+    if (payload.method === "initialize") {
+      initialized = true;
+      res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "mock-session" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: payload.id, result: { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "mock", version: "1" } } }));
+      return;
+    }
+    if (payload.method === "tools/call" && initialized && req.headers["mcp-session-id"] === "mock-session") {
+      const content = [{ type: "text", text: options.leak ? "response " + KEY + " " + SECRET : "connected: true" }];
+      if (options.image) content.push({ type: "image", mimeType: "image/png", data: PNG.toString("base64") });
+      res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "mock-session" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: payload.id, result: { content } }));
+      return;
+    }
+    res.writeHead(400); res.end("unexpected request");
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => {
+    const address = server.address();
+    resolve({ server, endpoint: "http://127.0.0.1:" + address.port + "/mcp/" + SECRET });
+  }));
+}
+
+test("valid rp_sftp_status returns text and writes result.md", async () => {
+  const mock = await mockGateway();
+  const root = await mkdtemp(path.join(os.tmpdir(), "relay-valid-"));
+  try {
+    const result = await callMcpTool({ endpoint: mock.endpoint, apiKey: KEY, tool: "rp_sftp_status", args: {} });
+    await writeResult({ outputDir: path.join(root, "one"), id: "one", tool: "rp_sftp_status", args: {}, result });
+    const md = await readFile(path.join(root, "one", "result.md"), "utf8");
+    assert.match(md, /connected: true/);
+    assert.match(md, /rp_sftp_status/);
+  } finally { mock.server.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("image content is decoded into a valid PNG", async () => {
+  const mock = await mockGateway({ image: true });
+  const root = await mkdtemp(path.join(os.tmpdir(), "relay-image-"));
+  try {
+    const result = await callMcpTool({ endpoint: mock.endpoint, apiKey: KEY, tool: "textdraw_screenshot", args: {} });
+    const saved = await writeResult({ outputDir: root, id: "image", tool: "textdraw_screenshot", args: {}, result });
+    assert.equal(saved.screenshot, true);
+    const png = await readFile(path.join(root, "screenshot.png"));
+    assert.deepEqual(png.subarray(0, 8), PNG.subarray(0, 8));
+  } finally { mock.server.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test("duplicate ID is rejected", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "relay-duplicate-"));
+  try {
+    await mkdir(path.join(root, "repeat"));
+    await assert.rejects(() => assertUniqueId("repeat", root), /sudah pernah dieksekusi/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("tool outside allowlist is rejected", () => {
+  assert.ok(ALLOWED_TOOLS.has("rp_sftp_status"));
+  assert.throws(() => assertAllowedTool("rp_deploy_arch_amx"), /tidak diizinkan/);
+});
+
+test("secrets are not written into result.md", async () => {
+  const mock = await mockGateway({ leak: true });
+  const root = await mkdtemp(path.join(os.tmpdir(), "relay-secret-"));
+  try {
+    const result = await callMcpTool({ endpoint: mock.endpoint, apiKey: KEY, tool: "rp_sftp_status", args: {} });
+    await writeResult({
+      outputDir: root, id: "safe", tool: "rp_sftp_status",
+      args: { marker: "[MOCK]", safe: "ok" }, result,
+      secrets: [KEY, SECRET, "plain-secret-value"],
+    });
+    const md = await readFile(path.join(root, "result.md"), "utf8");
+    assert.ok(!md.includes(KEY));
+    assert.ok(!md.includes(SECRET));
+    assert.ok(!md.includes("plain-secret-value"));
+    assert.match(md, /REDACTED/);
+  } finally { mock.server.close(); await rm(root, { recursive: true, force: true }); }
+});
