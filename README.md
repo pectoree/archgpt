@@ -20,13 +20,13 @@ Token tidak boleh ditulis di `index.js`, README, file konfigurasi publik, atau c
 
 ## Instalasi
 
-1. Gunakan Node.js versi 22.18.0 atau lebih baru.
+1. Gunakan Node.js v21.7.3 (versi hosting yang diuji CI).
 2. Jalankan `npm install` pada root aplikasi.
 3. Pastikan main file adalah `index.js`.
-4. Atur `MCP_API_KEY` melalui environment variables di panel hosting.
+4. Atur `MCP_API_KEY` melalui environment variables panel atau file `.env` di folder aplikasi. Minimal 32 karakter; jangan commit file `.env` dan jangan cetak nilainya ke log.
 5. Restart aplikasi.
 
-Saat start, root package membangun source lokal di folder `samp`, lalu menjalankan MCP server melalui Supergateway.
+Folder `samp/dist` di-commit bersama source. Startup panel menjalankan `node index.js` secara langsung, jadi aplikasi tidak bergantung pada `prestart`; startup memverifikasi bahwa `node_modules/.bin/samp-mcp` benar-benar mengarah ke `samp/dist/index.js` lokal dan mencetak versi serta SHA-256 entrypoint.
 
 ## Endpoint
 

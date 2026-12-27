@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -22,24 +22,37 @@ jobs:
           ref: connect/host
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "21.7.3"
           cache: npm
           cache-dependency-path: |
             package.json
             samp/package.json
+      - name: Verify Node 21 runtime
+        run: node -e 'if (process.version !== "v21.7.3") process.exit(1); console.log(process.version)'
       - name: Install samp-mcp development dependencies
         run: npm install --prefix samp --no-audit --no-fund
       - name: Run samp-mcp checks and integration tests
         run: npm --prefix samp run check
       - name: Verify RP SFTP deployment safety contract
         run: npm --prefix samp run test:rp-sftp
-      - name: Refresh lockfile for declared bridge dependencies
+      - name: Refresh root lockfile for Node 21-compatible dependencies
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit refreshed lockfile when changed
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "Refresh Node 21 compatible lockfile"
+            git push origin HEAD:connect/host
+          fi
       - name: Install bridge dependencies from lockfile
         run: npm ci --no-audit --no-fund
       - name: Build local samp-mcp from source
         run: npm run check
-      - name: Smoke test HTTP gateway
+      - name: Verify committed dist matches source build
+        run: git diff --exit-code -- samp/dist
+      - name: Smoke test HTTP gateway and local tool identity
         env:
           PORT: "39871"
         shell: bash
@@ -63,6 +76,12 @@ jobs:
           done
           if [ "$ready" -ne 1 ]; then
             cat "$RUNNER_TEMP/gateway.log"
+            exit 1
+          fi
+          grep -F "Tool server source: local samp/dist (verified)" "$RUNNER_TEMP/gateway.log"
+          grep -E "Tool server entrypoint SHA-256: [a-f0-9]{64}" "$RUNNER_TEMP/gateway.log"
+          if grep -F "$MCP_API_KEY" "$RUNNER_TEMP/gateway.log"; then
+            echo "Secret leaked to logs"
             exit 1
           fi
           cat "$RUNNER_TEMP/health.json"

@@ -7,16 +7,16 @@
   "scripts": {
     "start": "node index.js",
     "build:samp": "npm --prefix samp run build",
-    "prestart": "npm run build:samp",
     "check": "node --check index.js && npm run build:samp"
   },
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=21.7.3"
   },
   "dependencies": {
     "@types/node": "^25.5.0",
     "samp-mcp": "file:./samp",
     "supergateway": "4.5.0",
-    "typescript": "5.8.3"
+    "typescript": "5.8.3",
+    "dotenv": "^17.4.2"
   }
 }
