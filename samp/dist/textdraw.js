@@ -311,24 +311,16 @@ function parsePawnNumber(value) {
  */
 function parsePawnTextdraws(source) {
     const code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-    const decls = new Map();
     const setters = new Map();
     const creates = [];
     let ignored = 0;
     let setterCount = 0;
-    const declRe = /new\s+(Text|PlayerText)\s*:\s*([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*;/g;
     let match;
-    while ((match = declRe.exec(code)) !== null) {
-        decls.set(match[2], match[1] === 'PlayerText' ? 'player' : 'global');
-    }
-    const createRe = /(?:new\s+(?:Text|PlayerText)\s*:\s*([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*=\s*)?(CreatePlayerTextDraw|TextDrawCreate)\s*\(/g;
-    while ((match = createRe.exec(code)) !== null) {
-        // Walk to the matching closing parenthesis (strings may contain brackets).
-        let depth = 1;
-        let i = createRe.lastIndex;
-        let inString = false;
-        for (; i < code.length && depth > 0; i++) {
-            const ch = code[i];
+    const targetKey = (value) => value.replace(/\s+/g, '').replace(/^(?:Text|PlayerText):/, '');
+    const readCallArgs = (regex, sourceCode) => {
+        let depth = 1, i = regex.lastIndex, inString = false;
+        for (; i < sourceCode.length && depth > 0; i++) {
+            const ch = sourceCode[i];
             if (inString) {
                 if (ch === '\\')
                     i++;
@@ -343,59 +335,45 @@ function parsePawnTextdraws(source) {
             else if (ch === ')')
                 depth--;
         }
-        const inner = code.slice(createRe.lastIndex, i - 1);
-        createRe.lastIndex = i;
-        const args = splitTopLevel(inner);
+        const inner = sourceCode.slice(regex.lastIndex, i - 1);
+        regex.lastIndex = i;
+        return splitTopLevel(inner);
+    };
+    // Preserve every array dimension so different cells never collapse together.
+    const createRe = /(?:(?:new\s+(?:Text|PlayerText)\s*:\s*)?([A-Za-z_]\w*(?:\s*\[[^\]]+\])*)\s*=\s*)?(CreatePlayerTextDraw|TextDrawCreate)\s*\(/g;
+    while ((match = createRe.exec(code)) !== null) {
+        const args = readCallArgs(createRe, code);
         const isPlayer = match[2] === 'CreatePlayerTextDraw';
-        const argOffset = isPlayer ? 1 : 0;
-        let name = match[1];
-        if (!name) {
-            // Assignment to an existing variable: `gLogo = TextDrawCreate(...)`
-            const before = code.slice(Math.max(0, match.index - 120), match.index);
-            const assign = before.match(/([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)?=\s*$/);
-            name = assign ? assign[1] : `td_${creates.length + 1}`;
-        }
-        creates.push({ name, target: isPlayer ? 'player' : (decls.get(name) ?? 'global'), args: [args[argOffset], args[argOffset + 1], args[argOffset + 2]].filter((v) => v !== undefined) });
+        const offset = isPlayer ? 1 : 0;
+        const name = targetKey(match[1] || 'td_' + (creates.length + 1));
+        creates.push({
+            name,
+            target: isPlayer ? 'player' : 'global',
+            args: [args[offset], args[offset + 1], args[offset + 2]].filter((v) => v !== undefined),
+        });
     }
+    // PlayerTextDraw natives take playerid before the Text: handle.
     const setterRe = /\b(PlayerTextDraw|TextDraw)([A-Za-z]+)\s*\(/g;
     while ((match = setterRe.exec(code)) !== null) {
-        const prefix = match[1];
-        const setter = match[2];
-        if (prefix === 'TextDraw' && setter === 'Create')
+        const prefix = match[1], setter = match[2];
+        if (setter === 'Create')
             continue;
-        if (prefix === 'PlayerTextDraw' && setter === 'Create')
-            continue;
-        let depth = 1;
-        let i = setterRe.lastIndex;
-        let inString = false;
-        for (; i < code.length && depth > 0; i++) {
-            const ch = code[i];
-            if (inString) {
-                if (ch === '\\')
-                    i++;
-                else if (ch === '"')
-                    inString = false;
-                continue;
-            }
-            if (ch === '"')
-                inString = true;
-            else if (ch === '(')
-                depth++;
-            else if (ch === ')')
-                depth--;
-        }
-        const inner = code.slice(setterRe.lastIndex, i - 1);
-        setterRe.lastIndex = i;
-        const args = splitTopLevel(inner);
-        const variable = (args.shift() ?? '').replace(/\[[^\]]*\]/g, '').trim();
-        if (!variable) {
+        const args = readCallArgs(setterRe, code);
+        const variableArg = prefix === 'PlayerTextDraw' ? args[1] : args[0];
+        if (!variableArg) {
             ignored++;
             continue;
         }
+        const key = targetKey(variableArg);
+        if (!key) {
+            ignored++;
+            continue;
+        }
+        const setterArgs = prefix === 'PlayerTextDraw' ? args.slice(2) : args.slice(1);
         setterCount++;
-        const list = setters.get(variable) ?? [];
-        list.push({ setter, variable, args });
-        setters.set(variable, list);
+        const list = setters.get(key) ?? [];
+        list.push({ setter, variable: key, args: setterArgs });
+        setters.set(key, list);
     }
     const applyArg = (def, setter, args) => {
         const a0 = args[0] ?? '';
@@ -407,6 +385,11 @@ function parsePawnTextdraws(source) {
             case 'TextSize':
                 def.textSizeX = parsePawnNumber(a0);
                 def.textSizeY = parsePawnNumber(args[1] ?? '');
+                break;
+            case 'Pos':
+            case 'SetPos':
+                def.x = parsePawnNumber(a0);
+                def.y = parsePawnNumber(args[1] ?? '');
                 break;
             case 'Color':
                 def.color = normalizeColor(a0, String(def.color ?? '0xFFFFFFFF'));
@@ -448,11 +431,7 @@ function parsePawnTextdraws(source) {
                 def.previewModel = Math.round(parsePawnNumber(a0));
                 break;
             case 'SetPreviewRot':
-                def.previewRot = [
-                    parsePawnNumber(a0),
-                    parsePawnNumber(args[1] ?? ''),
-                    parsePawnNumber(args[2] ?? ''),
-                ];
+                def.previewRot = [parsePawnNumber(a0), parsePawnNumber(args[1] ?? ''), parsePawnNumber(args[2] ?? '')];
                 if (args[3] !== undefined)
                     def.previewZoom = parsePawnNumber(args[3]);
                 break;
@@ -466,8 +445,7 @@ function parsePawnTextdraws(source) {
     const textdraws = [];
     for (const create of creates) {
         const def = {
-            name: create.name,
-            target: create.target,
+            name: create.name, target: create.target,
             text: unquote(create.args[2] ?? '""'),
             x: parsePawnNumber(create.args[0] ?? '0'),
             y: parsePawnNumber(create.args[1] ?? '0'),
@@ -485,8 +463,7 @@ function parsePawnTextdraws(source) {
         simpleModels.push({
             baseid: Math.round(parsePawnNumber(args[1])),
             newid: Math.round(parsePawnNumber(args[2])),
-            dff: unquote(args[3]),
-            txd: unquote(args[4]),
+            dff: unquote(args[3]), txd: unquote(args[4]),
         });
     }
     return { textdraws, simpleModels, stats: { creates: creates.length, setters: setterCount, ignored } };
