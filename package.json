@@ -6,13 +6,17 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js"
+    "build:samp": "npm --prefix samp run build",
+    "prestart": "npm run build:samp",
+    "check": "node --check index.js && npm run build:samp"
   },
   "engines": {
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "samp-mcp": "1.0.13",
+    "@types/iconv-lite": "^0.0.1",
+    "@types/node": "^25.5.0",
+    "samp-mcp": "file:./samp",
     "supergateway": "4.5.0",
     "typescript": "5.8.3"
   }
