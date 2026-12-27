@@ -56,12 +56,14 @@
     "puppeteer-core": "24.35.0"
   },
   "devDependencies": {
-    "@types/iconv-lite": "^0.0.1",
     "@types/node": "^25.5.0",
     "eslint": "^10.10.0",
     "ts-node": "^10.9.2",
     "ts-prune": "^0.10.3",
     "typescript": "^5.4.5",
     "typescript-eslint": "^8.69.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
   }
 }
