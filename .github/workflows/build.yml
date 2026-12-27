@@ -37,11 +37,11 @@ jobs:
         run: npm run check
       - name: Smoke test HTTP gateway
         env:
-          MCP_API_KEY: [REDACTED]
           PORT: "39871"
         shell: bash
         run: |
           set -euo pipefail
+          export MCP_API_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
           node index.js > "$RUNNER_TEMP/gateway.log" 2>&1 &
           pid=$!
           cleanup() {
