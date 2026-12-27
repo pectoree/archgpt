@@ -30,7 +30,7 @@ jobs:
       - name: Verify Node 21 runtime
         run: node -e 'if (process.version !== "v21.7.3") process.exit(1); console.log(process.version)'
       - name: Install samp-mcp development dependencies
-        run: npm install --prefix samp --no-audit --no-fund
+        run: npm install --prefix samp --no-audit --no-fund && rm -f samp/package-lock.json
       - name: Run samp-mcp checks and integration tests
         run: npm --prefix samp run check
       - name: Verify RP SFTP deployment safety contract
