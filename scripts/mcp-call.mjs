@@ -143,7 +143,6 @@ async function main() {
   assertAllowedTool(command.tool);
   assertSafeArgs(command.args);
   const outputDir = path.join(options.output || ".archantum/results", command.id);
-  await assertUniqueId(command.id, options.output || ".archantum/results");
   const secrets = [process.env.MCP_API_KEY, process.env.MCP_PATH_SECRET, process.env.MCP_ENDPOINT];
   let result, error;
   try {
