@@ -1,6 +1,9 @@
 name: Purge secrets from connect/host history
 
 on:
+  push:
+    branches:
+      - connect/host
   workflow_dispatch:
 
 permissions:
@@ -22,7 +25,7 @@ jobs:
       - name: Redact literal MCP key from every commit on this branch
         run: |
           cat > "$RUNNER_TEMP/replacements.txt" <<'EOF'
-          regex:const[[:space:]]+MCP_API_KEY[[:space:]]*=[[:space:]]*["'][^"']+["'];==>const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
+          regex:const\s+MCP_API_KEY\s*=[[:space:]]*["'][^"']+["'];==>const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
           EOF
           git filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt" --refs refs/heads/connect/host
       - name: Scan rewritten branch history
