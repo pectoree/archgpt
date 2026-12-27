@@ -18,6 +18,19 @@ export function assertAllowedTool(tool) {
 export function assertValidId(id) {
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error("ID tidak valid.");
 }
+export function assertSafeArgs(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("args harus berupa object JSON.");
+  const walk = (value, at = "args") => {
+    if (Array.isArray(value)) return value.forEach((item, index) => walk(item, at + "[" + index + "]"));
+    if (value && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) {
+        if (SECRET_KEY.test(key)) throw new Error("Field sensitif tidak boleh dimasukkan ke command commit: " + at + "." + key);
+        walk(item, at + "." + key);
+      }
+    }
+  };
+  walk(args);
+}
 export async function assertUniqueId(id, root) {
   assertValidId(id);
   try { await stat(path.join(root, id)); throw new Error("ID sudah pernah dieksekusi: " + id); }
@@ -128,7 +141,7 @@ async function main() {
   const command = JSON.parse(await readFile(options.command || ".archantum/command.json", "utf8"));
   assertValidId(command.id);
   assertAllowedTool(command.tool);
-  if (!command.args || typeof command.args !== "object" || Array.isArray(command.args)) throw new Error("args harus berupa object JSON.");
+  assertSafeArgs(command.args);
   const outputDir = path.join(options.output || ".archantum/results", command.id);
   await assertUniqueId(command.id, options.output || ".archantum/results");
   const secrets = [process.env.MCP_API_KEY, process.env.MCP_PATH_SECRET, process.env.MCP_ENDPOINT];
