@@ -91,13 +91,13 @@ test("secrets are not written into result.md", async () => {
     const result = await callMcpTool({ endpoint: mock.endpoint, apiKey: KEY, tool: "rp_sftp_status", args: {} });
     await writeResult({
       outputDir: root, id: "safe", tool: "rp_sftp_status",
-      args: { marker: "[MOCK]", safe: "ok" }, result,
-      secrets: [KEY, SECRET, "plain-secret-value"],
+      args: { marker: "private-test-marker", safe: "ok" }, result,
+      secrets: [KEY, SECRET, "private-test-marker"],
     });
     const md = await readFile(path.join(root, "result.md"), "utf8");
     assert.ok(!md.includes(KEY));
     assert.ok(!md.includes(SECRET));
-    assert.ok(!md.includes("plain-secret-value"));
+    assert.ok(!md.includes("private-test-marker"));
     assert.match(md, /REDACTED/);
   } finally { mock.server.close(); await rm(root, { recursive: true, force: true }); }
 });
