@@ -17,6 +17,9 @@ import {
   type TxdWorkspaceInfo,
 } from './txd-edit.js';
 import { models } from './model.js';
+import { pathToFileURL } from 'node:url';
+import chromium from '@sparticuz/chromium';
+import puppeteer from 'puppeteer-core';
 
 // dotenv quiet mode keeps JSON-RPC on stdout clean
 process.env.DOTENV_CONFIG_QUIET = 'true';
@@ -1333,6 +1336,146 @@ server.tool(
       return { content: [{ type: "text" as const, text: lines.join('\n') }] };
     } catch (error: any) {
       return { content: [{ type: "text" as const, text: `Error: ${error.message}` }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  "textdraw_screenshot",
+  "Render a textdraw project to a 640x480 PNG image. Returns the actual rendered image plus pixel bounding boxes for every textdraw. Set overlay=true to draw each id and its bounds on the image.",
+  {
+    project: z.string().optional().describe('Project name (default: default)'),
+    overlay: z.boolean().optional().describe('Draw each textdraw bounding box and id label over the screenshot (default false)'),
+  },
+  async ({ project, overlay }) => {
+    let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
+    try {
+      ensureRoot();
+      const projectName = project || 'default';
+      const preview = await textdraw.buildPreview(projectName, {
+        exportPng: true,
+        inlineAssets: true,
+        maxTextureSize: 256,
+      });
+      const listed = await textdraw.listTextdraws(projectName);
+      const nameById = Object.fromEntries(listed.textdraws.map((td) => [td.id, td.name]));
+
+      chromium.setGraphicsMode = false;
+      const useSystemChromium = Boolean(process.env.CHROMIUM_PATH);
+      const executablePath = process.env.CHROMIUM_PATH || await chromium.executablePath();
+      const args = useSystemChromium
+        ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+        : await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' });
+
+      browser = await puppeteer.launch({
+        args,
+        executablePath,
+        headless: 'shell',
+        defaultViewport: { width: 1920, height: 1080, deviceScaleFactor: 1 },
+        timeout: 30000,
+      });
+
+      const page = await browser.newPage();
+      await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
+      await page.goto(pathToFileURL(preview.htmlPath).href, { waitUntil: 'load', timeout: 30000 });
+      await page.waitForSelector('#stage', { timeout: 10000 });
+      const result = await page.evaluate(async ({ drawOverlay, labels }) => {
+        const resolution = document.getElementById('res') as HTMLSelectElement | null;
+        if (resolution) {
+          resolution.value = '640x480';
+          resolution.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const zoom = document.getElementById('zoom') as HTMLInputElement | null;
+        if (zoom) {
+          zoom.value = '100';
+          zoom.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (document.fonts?.ready) await document.fonts.ready;
+        await Promise.all(Array.from(document.images).map((img) => img.decode().catch(() => undefined)));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+        const stage = document.getElementById('stage');
+        if (!stage) throw new Error('TextDraw preview stage was not created.');
+        const stageRect = stage.getBoundingClientRect();
+        const baseHeight = Number((window as any).PAYLOAD?.baseHeight) || 448;
+        const scaleX = stageRect.width / 640;
+        const scaleY = stageRect.height / baseHeight;
+        const round = (value: number) => Math.round(value * 100) / 100;
+        const bounds = Array.from(stage.querySelectorAll<HTMLElement>('.td')).map((element) => {
+          const rect = element.getBoundingClientRect();
+          const visible = getComputedStyle(element).display !== 'none'
+            && getComputedStyle(element).visibility !== 'hidden';
+          const item = {
+            id: element.dataset.id || '',
+            name: labels[element.dataset.id || ''] || '',
+            visible,
+            x: visible ? round((rect.left - stageRect.left) / scaleX) : null,
+            y: visible ? round((rect.top - stageRect.top) / scaleY) : null,
+            width: visible ? round(rect.width / scaleX) : null,
+            height: visible ? round(rect.height / scaleY) : null,
+          };
+          if (drawOverlay && visible) {
+            const mark = document.createElement('div');
+            mark.style.cssText = [
+              'position:absolute',
+              'pointer-events:none',
+              'z-index:99999',
+              'box-sizing:border-box',
+              'border:1px solid rgba(255,82,82,.95)',
+              'background:rgba(255,82,82,.045)',
+              `left:${item.x}px`,
+              `top:${item.y}px`,
+              `width:${item.width}px`,
+              `height:${item.height}px`,
+            ].join(';');
+            const label = document.createElement('span');
+            label.textContent = item.id;
+            label.style.cssText = 'position:absolute;left:0;top:-14px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px;background:#ff5252;color:#fff;font:10px/14px monospace;';
+            mark.appendChild(label);
+            stage.appendChild(mark);
+          }
+          return item;
+        });
+        return {
+          width: Math.round(stageRect.width),
+          height: Math.round(stageRect.height),
+          bounds,
+        };
+      }, { drawOverlay: overlay === true, labels: nameById });
+
+      if (result.width !== 640 || result.height !== 480) {
+        throw new Error(`Renderer stage size was ${result.width}x${result.height}; expected 640x480.`);
+      }
+
+      const stage = await page.$('#stage');
+      if (!stage) throw new Error('TextDraw preview stage disappeared before capture.');
+      const png = await stage.screenshot({ type: 'png', omitBackground: false });
+      return {
+        content: [
+          { type: 'image' as const, data: Buffer.from(png).toString('base64'), mimeType: 'image/png' },
+          {
+            type: 'text' as const,
+            text: JSON.stringify({
+              project: projectName,
+              width: result.width,
+              height: result.height,
+              overlay: overlay === true,
+              count: result.bounds.length,
+              bounds: result.bounds,
+              warnings: listed.warnings,
+              missingTextures: preview.missingTextures,
+              missingModels: preview.missingModels,
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error: any) {
+      return {
+        content: [{ type: 'text' as const, text: `Error rendering TextDraw screenshot: ${error.message}` }],
+        isError: true,
+      };
+    } finally {
+      await browser?.close().catch(() => undefined);
     }
   }
 );
