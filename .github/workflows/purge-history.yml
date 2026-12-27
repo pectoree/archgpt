@@ -1,10 +1,6 @@
 name: Purge secrets from connect/host history
 
 on:
-  push:
-    branches:
-      - connect/host
-  workflow_dispatch:
 
 permissions:
   contents: write
