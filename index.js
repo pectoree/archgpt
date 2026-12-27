@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGitHubVariableUpdater, tunnelOrigin } from "./scripts/github-variable.mjs";
+import { createGitHubVariableUpdater } from "./scripts/github-variable.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
@@ -194,8 +194,6 @@ function startTunnelProcess(binary, args, mode) {
       const match = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (match && mode === "quick" && !quickUrlPrinted) {
         quickUrlPrinted = true;
-        const origin = tunnelOrigin(match[0]);
-        console.log("[Archantum MCP] Tunnel origin: " + origin);
         void syncGitHubEndpoint(match[0]);
       }
     };
@@ -226,11 +224,7 @@ async function runTunnelSupervisor() {
       ? ["tunnel", "--no-autoupdate", "run"]
       : ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`];
     if (permanent && PERMANENT_TUNNEL_URL) {
-      const origin = tunnelOrigin(PERMANENT_TUNNEL_URL);
-      if (!quickUrlPrinted) {
-        quickUrlPrinted = true;
-        console.log("[Archantum MCP] Tunnel origin: " + origin);
-      }
+      if (!quickUrlPrinted) quickUrlPrinted = true;
       void syncGitHubEndpoint(PERMANENT_TUNNEL_URL);
     }
     const connected = await startTunnelProcess(binary, args, permanent ? "permanent" : "quick");
