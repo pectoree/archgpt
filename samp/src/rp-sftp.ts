@@ -46,7 +46,7 @@ function resolveHostFingerprints(host: string, port: number): string[] {
     if (parts.length >= 3) {
       const hostPatterns = parts[0].split(',');
       const hostMatches = hostPatterns.some((pattern) =>
-        acceptedHosts.has(pattern) || pattern.startsWith('|1|'),
+        acceptedHosts.has(pattern),
       );
       if (!hostMatches) continue;
       try {
