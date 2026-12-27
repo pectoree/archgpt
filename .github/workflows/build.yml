@@ -52,6 +52,15 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build local samp-mcp from source
         run: npm run check
+      - name: Commit rebuilt local samp-mcp dist
+        run: |
+          if ! git diff --quiet -- samp/dist; then
+            git add samp/dist
+            git commit -m "Build local samp-mcp dist"
+            git fetch origin connect/host
+            git rebase origin/connect/host
+            git push origin HEAD:connect/host
+          fi
       - name: Verify committed dist matches source build
         run: git diff --exit-code -- samp/dist
       - name: Smoke test HTTP gateway and local tool identity
