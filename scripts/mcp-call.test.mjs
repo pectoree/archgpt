@@ -79,7 +79,7 @@ test("tool outside allowlist is rejected", () => {
 });
 
 test("sensitive args are rejected before they can enter a commit", () => {
-  assert.throws(() => assertSafeArgs({ marker: "[MOCK]" }), /Field sensitif/);
+  assert.throws(() => assertSafeArgs({ access_token: "short" }), /Field sensitif/);
   assert.throws(() => assertSafeArgs({ nested: { access_token: "must-not-commit" } }), /Field sensitif/);
   assert.doesNotThrow(() => assertSafeArgs({ project: "default", overlay: true }));
 });
