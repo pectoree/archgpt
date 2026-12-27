@@ -42,8 +42,8 @@ jobs:
           if ! git diff --quiet -- package-lock.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "Refresh Node 21 compatible lockfile"
+            git add package-lock.json samp/dist
+            git commit -m "Refresh Node 21 lockfile and compiled tool"
             git fetch origin connect/host
             git rebase origin/connect/host
             git push origin HEAD:connect/host
