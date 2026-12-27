@@ -1,0 +1,29 @@
+name: Inspect hosting archive
+
+on:
+  push:
+    branches:
+      - connect/host
+    paths:
+      - archive-2026-12-27T171343+0800.tar.gz
+      - .github/workflows/inspect-archive.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: List archive entries without exposing file contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="archive-2026-12-27T171343+0800.tar.gz"
+          test -f "$archive"
+          echo "ARCHIVE_SIZE=$(stat -c%s "$archive")"
+          echo "ARCHIVE_ENTRIES_BEGIN"
+          tar -tzf "$archive"
+          echo "ARCHIVE_ENTRIES_END"
