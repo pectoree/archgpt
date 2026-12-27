@@ -270,7 +270,7 @@ async function start() {
   console.log("[Archantum MCP] Gateway HTTPS proxy aktif.");
   console.log("[Archantum MCP] Legacy endpoint /mcp: Bearer authentication.");
   console.log("[Archantum MCP] Connector endpoint /mcp/<secret>: path authentication.");
-  console.log("[Archantum MCP] Path /mcp tanpa Bearer tetap 401; path salah 404.");
+  console.log("[Archantum MCP] Path /mcp polos dan path secret salah mengembalikan 404.");
 
   if (process.env.CLOUDFLARE_TUNNEL === "off") {
     console.warn("[Archantum MCP] Quick Tunnel dinonaktifkan melalui CLOUDFLARE_TUNNEL=off.");
