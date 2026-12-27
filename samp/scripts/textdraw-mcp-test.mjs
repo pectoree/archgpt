@@ -125,9 +125,9 @@ async function call(name, args = {}) {
 
 try {
     const tools = (await client.listTools()).tools.map((t) => t.name);
-    const editorTools = ['textdraw_list', 'textdraw_create', 'textdraw_update', 'textdraw_delete', 'textdraw_import', 'textdraw_export', 'textdraw_preview', 'textdraw_preview_server', 'txd_scan'];
+    const editorTools = ['textdraw_list', 'textdraw_create', 'textdraw_update', 'textdraw_delete', 'textdraw_import', 'textdraw_export', 'textdraw_preview', 'textdraw_screenshot', 'textdraw_preview_server', 'txd_scan'];
     const modelTools = ['model_scan', 'model_preview', 'model_export'];
-    check('all nine textdraw tools are advertised', editorTools.every((t) => tools.includes(t)), `${tools.length} tools total`);
+    check('all ten textdraw and texture tools are advertised', editorTools.every((t) => tools.includes(t)), `${tools.length} tools total`);
     check('the three 3D model tools are advertised', modelTools.every((t) => tools.includes(t)), modelTools.join(', '));
 
     const connected = String(await call('set_server_root', { path: root }));
@@ -161,6 +161,20 @@ try {
     const url = (preview.match(/Live editor server: (\S+)/) ?? [])[1];
     check('textdraw_preview starts the editor server', Boolean(url), url ?? preview.split('\n').slice(-1)[0]);
     check('textdraw_preview resolves the design-time sprite', preview.includes('design-time images'), 'sprite source reported');
+
+    const screenshot = await client.callTool({ name: 'textdraw_screenshot', arguments: { project: 'test', overlay: true } });
+    const screenshotImage = (screenshot.content ?? []).find((block) => block.type === 'image');
+    const screenshotText = (screenshot.content ?? []).find((block) => block.type === 'text' && typeof block.text === 'string');
+    let screenshotMeta = null;
+    try { screenshotMeta = screenshotText ? JSON.parse(screenshotText.text) : null; } catch { /* report below */ }
+    const screenshotBytes = screenshotImage?.type === 'image' ? Buffer.from(screenshotImage.data, 'base64') : Buffer.alloc(0);
+    const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const isPng = screenshotBytes.subarray(0, 8).equals(pngSignature);
+    const pngWidth = isPng && screenshotBytes.length >= 24 ? screenshotBytes.readUInt32BE(16) : 0;
+    const pngHeight = isPng && screenshotBytes.length >= 24 ? screenshotBytes.readUInt32BE(20) : 0;
+    check('textdraw_screenshot returns a valid PNG image', isPng && screenshotImage?.mimeType === 'image/png', `${pngWidth}x${pngHeight}`);
+    check('textdraw_screenshot renders exact 640x480 dimensions', pngWidth === 640 && pngHeight === 480, `${pngWidth}x${pngHeight}`);
+    check('textdraw_screenshot returns id and pixel bounding boxes', screenshotMeta?.overlay === true && screenshotMeta?.bounds?.length === 3 && screenshotMeta.bounds.every((b) => typeof b.id === 'string'), `${screenshotMeta?.bounds?.length ?? 0} bounds`);
 
     const status = String(await call('textdraw_preview_server', { action: 'status' }));
     check('textdraw_preview_server reports the running server', status.includes('running at http://127.0.0.1:'), status.split('\n')[0]);
