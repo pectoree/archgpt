@@ -253,7 +253,7 @@ async function start() {
       stdio: TOOL_BIN, outputTransport: "streamableHttp", host: HOST,
       port: INTERNAL_PORT, streamableHttpPath: MCP_PATH,
       healthEndpoint: "/internal-health", healthCheck: "server",
-      stateful: true, logLevel: "error",
+      stateful: true, logLevel: "none",
     },
     { logger: { info: () => {}, error: () => console.error("[Archantum MCP] Gateway internal error.") } },
   );
