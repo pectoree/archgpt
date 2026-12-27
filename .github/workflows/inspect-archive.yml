@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract archive and inspect safe configuration
+      - name: Extract and inspect hosting configuration safely
         shell: bash
         run: |
           set -euo pipefail
@@ -25,9 +25,6 @@ jobs:
           out="$RUNNER_TEMP/host-archive"
           mkdir -p "$out"
           tar -xzf "$archive" -C "$out"
-          echo "EXTRACTED_FILES_BEGIN"
-          find "$out" -maxdepth 2 -type f -printf '%P (%s bytes)\n' | sort
-          echo "EXTRACTED_FILES_END"
           python3 - "$out" <<'PY'
           import pathlib, re, sys
           root = pathlib.Path(sys.argv[1])
@@ -47,17 +44,50 @@ jobs:
               print(f"\n===== {name} (redacted) =====")
               print(text)
           PY
-      - name: Install locked dependencies and inspect samp-mcp package
+      - name: Install locked dependencies and inspect samp-mcp TextDraw internals
         shell: bash
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/host-archive"
           npm ci --prefix "$out" --ignore-scripts --no-audit --no-fund
-          pkg="$out/node_modules/samp-mcp"
-          test -f "$pkg/package.json"
-          echo "SAMP_MCP_PACKAGE_BEGIN"
-          cat "$pkg/package.json"
-          echo "SAMP_MCP_PACKAGE_END"
-          echo "SAMP_MCP_FILES_BEGIN"
-          find "$pkg" -maxdepth 4 -type f -printf '%P (%s bytes)\n' | sort
-          echo "SAMP_MCP_FILES_END"
+          python3 - "$out/node_modules/samp-mcp" <<'PY'
+          import pathlib, re, sys
+          root = pathlib.Path(sys.argv[1])
+          pkg = root / "package.json"
+          print("===== SAMP-MCP PACKAGE =====")
+          print(pkg.read_text())
+          print("\n===== PACKAGE FILES =====")
+          for p in sorted(root.rglob("*")):
+              if p.is_file():
+                  print(f"{p.relative_to(root)} ({p.stat().st_size} bytes)")
+          for name in ["README.md", "dist/index.js", "dist/textdraw.js", "dist/filetools.js"]:
+              p = root / name
+              if not p.is_file():
+                  continue
+              text = p.read_text(errors="replace")
+              print(f"\n===== MATCHES IN {name} =====")
+              if name == "README.md":
+                  lines = text.splitlines()
+                  hits = [i for i, line in enumerate(lines) if re.search(r'textdraw|text draw|server root|project', line, re.I)]
+                  shown = set()
+                  for i in hits:
+                      for j in range(max(0, i-3), min(len(lines), i+8)):
+                          if j not in shown:
+                              print(f"{j+1}: {lines[j]}")
+                              shown.add(j)
+                      print("---")
+              else:
+                  patterns = [r'["\x27][A-Za-z0-9_]*textdraw[A-Za-z0-9_]*["\x27]', r'["\x27][A-Za-z0-9_]*TextDraw[A-Za-z0-9_]*["\x27]', r'server\.tool\(', r'registerTool\(']
+                  matches = []
+                  for pat in patterns:
+                      matches.extend(re.finditer(pat, text, re.I))
+                  seen = set()
+                  for m in matches:
+                      token = m.group(0)
+                      if token in seen:
+                          continue
+                      seen.add(token)
+                      start, end = max(0, m.start()-180), min(len(text), m.end()+420)
+                      print(f"--- {token} @ {m.start()} ---")
+                      print(text[start:end].replace("\n", " "))
+          PY
