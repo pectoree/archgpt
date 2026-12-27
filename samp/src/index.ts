@@ -20,6 +20,7 @@ import { models } from './model.js';
 import { pathToFileURL } from 'node:url';
 import chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
+import { registerRpSftpTools } from './rp-sftp.js';
 
 // dotenv quiet mode keeps JSON-RPC on stdout clean
 process.env.DOTENV_CONFIG_QUIET = 'true';
@@ -31,6 +32,8 @@ const server = new McpServer({
   name: "samp-mcp-server",
   version: APP_VERSION
 });
+
+registerRpSftpTools(server);
 
 let client: SampClient | null = null;
 const pawn = new PawnManager();
