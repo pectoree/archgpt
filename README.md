@@ -15,7 +15,7 @@ Token tidak boleh ditulis di `index.js`, README, file konfigurasi publik, atau c
 
 ## Instalasi
 
-1. Gunakan Node.js versi 20 atau lebih baru.
+1. Gunakan Node.js versi 22.18.0 atau lebih baru.
 2. Jalankan `npm install` pada root aplikasi.
 3. Pastikan main file adalah `index.js`.
 4. Atur `MCP_API_KEY` melalui environment variables di panel hosting.
