@@ -104,7 +104,7 @@ const playerArrayGamemode = [
     '    return 1;',
     '}',
     '',
-].join('\\n');
+].join('\n');
 
 const serverCfg = [
     'echo Executing Server Config...',
