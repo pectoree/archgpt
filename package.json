@@ -1,0 +1,19 @@
+{
+  "name": "archantum-mcp-start",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "check": "node --check index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "samp-mcp": "1.0.13",
+    "supergateway": "4.5.0",
+    "typescript": "5.8.3"
+  }
+}
