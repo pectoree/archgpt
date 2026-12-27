@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createGitHubVariableUpdater, tunnelOrigin } from "./scripts/github-variable.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
@@ -24,6 +25,10 @@ const QUICK_TUNNEL = (process.env.CLOUDFLARE_TUNNEL || "quick").toLowerCase() !=
 const PERMANENT_TUNNEL_TOKEN = process.env.CLOUDFLARE_TUNNEL_TOKEN?.trim();
 const PERMANENT_TUNNEL_URL = process.env.CLOUDFLARE_TUNNEL_URL?.trim();
 const MIN_SECRET_LENGTH = 32;
+const syncGitHubEndpoint = createGitHubVariableUpdater({
+  token: process.env.GITHUB_TOKEN,
+  repository: process.env.GITHUB_REPO,
+});
 
 function safeEqual(actual, expected) {
   const a = Buffer.from(actual || "");
@@ -189,8 +194,9 @@ function startTunnelProcess(binary, args, mode) {
       const match = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (match && mode === "quick" && !quickUrlPrinted) {
         quickUrlPrinted = true;
-        console.log("[Archantum MCP] Connector URL: " + connectorUrl(match[0]));
-        console.warn("[Archantum MCP] PERINGATAN: URL di atas memuat path secret. Perlakukan sebagai password; jangan bagikan ke publik.");
+        const origin = tunnelOrigin(match[0]);
+        console.log("[Archantum MCP] Tunnel origin: " + origin);
+        void syncGitHubEndpoint(match[0]);
       }
     };
     child.stdout.on("data", onData);
@@ -219,10 +225,13 @@ async function runTunnelSupervisor() {
     const args = permanent
       ? ["tunnel", "--no-autoupdate", "run"]
       : ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`];
-    if (permanent && PERMANENT_TUNNEL_URL && !quickUrlPrinted) {
-      quickUrlPrinted = true;
-      console.log("[Archantum MCP] Connector URL: " + connectorUrl(PERMANENT_TUNNEL_URL));
-      console.warn("[Archantum MCP] PERINGATAN: URL di atas memuat path secret. Perlakukan sebagai password; jangan bagikan ke publik.");
+    if (permanent && PERMANENT_TUNNEL_URL) {
+      const origin = tunnelOrigin(PERMANENT_TUNNEL_URL);
+      if (!quickUrlPrinted) {
+        quickUrlPrinted = true;
+        console.log("[Archantum MCP] Tunnel origin: " + origin);
+      }
+      void syncGitHubEndpoint(PERMANENT_TUNNEL_URL);
     }
     const connected = await startTunnelProcess(binary, args, permanent ? "permanent" : "quick");
     if (closing || tunnelStopped) break;
