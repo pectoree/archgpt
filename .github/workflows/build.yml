@@ -89,6 +89,7 @@ jobs:
             cat "$RUNNER_TEMP/gateway.log"
             exit 1
           fi
+          grep -F "Tool server: samp-mcp@1.0.13" "$RUNNER_TEMP/gateway.log"
           grep -F "Tool server source: local samp/dist (verified)" "$RUNNER_TEMP/gateway.log"
           grep -E "Tool server entrypoint SHA-256: [a-f0-9]{64}" "$RUNNER_TEMP/gateway.log"
           if grep -F "$MCP_API_KEY" "$RUNNER_TEMP/gateway.log"; then
@@ -96,3 +97,47 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/health.json"
+
+      - name: Test .env fallback and missing-key rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          printf 'MCP_API_KEY=%s\n' "$test_key" > .env
+          env -u MCP_API_KEY PORT=39872 node index.js > "$RUNNER_TEMP/dotenv.log" 2>&1 &
+          pid=$!
+          cleanup() {
+            kill -TERM "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            rm -f .env
+          }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:39872/health" > "$RUNNER_TEMP/dotenv-health.json"; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/dotenv.log"
+            exit 1
+          fi
+          if grep -F "$test_key" "$RUNNER_TEMP/dotenv.log"; then
+            echo "Secret leaked to logs"
+            exit 1
+          fi
+          kill -TERM "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          rm -f .env
+          trap - EXIT
+          if env -u MCP_API_KEY PORT=39873 node index.js > "$RUNNER_TEMP/missing-key.log" 2>&1; then
+            echo "Startup unexpectedly accepted missing MCP_API_KEY"
+            exit 1
+          fi
+          grep -F "environment variable panel hosting atau file .env" "$RUNNER_TEMP/missing-key.log"
+          if grep -F "$test_key" "$RUNNER_TEMP/missing-key.log"; then
+            echo "Secret leaked to logs"
+            exit 1
+          fi
