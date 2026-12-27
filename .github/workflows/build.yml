@@ -31,6 +31,8 @@ jobs:
         run: npm install --prefix samp --no-audit --no-fund
       - name: Run samp-mcp checks and integration tests
         run: npm --prefix samp run check
+      - name: Verify RP SFTP deployment safety contract
+        run: npm --prefix samp run test:rp-sftp
       - name: Refresh lockfile for declared bridge dependencies
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install bridge dependencies from lockfile
