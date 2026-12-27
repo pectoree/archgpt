@@ -171,7 +171,7 @@ function connectorUrl(baseUrl) {
 
 function startTunnelProcess(binary, args, mode) {
   return new Promise((resolve) => {
-    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], env: PERMANENT_TUNNEL_TOKEN ? { ...process.env, TUNNEL_TOKEN: PERMANENT_TUNNEL_TOKEN } : process.env });
     tunnelProcess = child;
     let resolved = false;
     let output = "";
@@ -208,7 +208,7 @@ async function runTunnelSupervisor() {
     }
     const permanent = Boolean(PERMANENT_TUNNEL_TOKEN);
     const args = permanent
-      ? ["tunnel", "--no-autoupdate", "run", "--token", PERMANENT_TUNNEL_TOKEN]
+      ? ["tunnel", "--no-autoupdate", "run"]
       : ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`];
     if (permanent && PERMANENT_TUNNEL_URL && !quickUrlPrinted) {
       quickUrlPrinted = true;
