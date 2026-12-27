@@ -1405,14 +1405,24 @@ server.tool(
           const rect = element.getBoundingClientRect();
           const visible = getComputedStyle(element).display !== 'none'
             && getComputedStyle(element).visibility !== 'hidden';
+          const pixelX = round(rect.left - stageRect.left);
+          const pixelY = round(rect.top - stageRect.top);
+          const pixelWidth = round(rect.width);
+          const pixelHeight = round(rect.height);
           const item = {
             id: element.dataset.id || '',
             name: labels[element.dataset.id || ''] || '',
             visible,
-            x: visible ? round((rect.left - stageRect.left) / scaleX) : null,
-            y: visible ? round((rect.top - stageRect.top) / scaleY) : null,
-            width: visible ? round(rect.width / scaleX) : null,
-            height: visible ? round(rect.height / scaleY) : null,
+            // x/y/width/height are screenshot pixels, so the overlay aligns exactly.
+            x: visible ? pixelX : null,
+            y: visible ? pixelY : null,
+            width: visible ? pixelWidth : null,
+            height: visible ? pixelHeight : null,
+            // Logical coordinates preserve the original 640x448 SA-MP textdraw grid.
+            gridX: visible ? round(pixelX / scaleX) : null,
+            gridY: visible ? round(pixelY / scaleY) : null,
+            gridWidth: visible ? round(pixelWidth / scaleX) : null,
+            gridHeight: visible ? round(pixelHeight / scaleY) : null,
           };
           if (drawOverlay && visible) {
             const mark = document.createElement('div');
