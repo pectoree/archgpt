@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ALLOWED_TOOLS, assertAllowedTool, assertUniqueId, callMcpTool, writeResult } from "./mcp-call.mjs";
+import { ALLOWED_TOOLS, assertAllowedTool, assertSafeArgs, assertUniqueId, callMcpTool, writeResult } from "./mcp-call.mjs";
 
 const PNG = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
 const KEY = "mock-api-key-never-log";
