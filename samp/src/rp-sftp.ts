@@ -206,7 +206,7 @@ export function registerRpSftpTools(server: McpServer): void {
             text: JSON.stringify({
               connected: true,
               remoteRoot: REMOTE_ROOT,
-              rootEntries: rootEntries.map((entry) => ({ name: entry.filename, type: entry.attrs.isDirectory() ? 'directory' : 'file', size: entry.attrs.size })),
+              rootEntries: rootEntries.map((entry) => ({ name: entry.filename, type: (entry.attrs.mode & 0o170000) === 0o040000 ? 'directory' : 'file', size: entry.attrs.size })),
               config: { found: configFound, gamemode, port },
               remoteArch: remote,
               stagedArtifact: artifact,
