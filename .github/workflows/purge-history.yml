@@ -1,0 +1,35 @@
+name: Purge secrets from connect/host history
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scrub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: connect/host
+          fetch-depth: 0
+      - name: Install git-filter-repo and Gitleaks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-filter-repo
+          curl -sSfL https://raw.githubusercontent.com/gitleaks/gitleaks/master/install.sh | sh -s -- -b /usr/local/bin
+      - name: Redact literal MCP key from every commit on this branch
+        run: |
+          cat > "$RUNNER_TEMP/replacements.txt" <<'EOF'
+          regex:const[[:space:]]+MCP_API_KEY[[:space:]]*=[[:space:]]*["'][^"']+["'];==>const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
+          EOF
+          git filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt" --refs refs/heads/connect/host
+      - name: Scan rewritten branch history
+        run: gitleaks git . --log-opts="refs/heads/connect/host" --redact
+      - name: Push rewritten history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin refs/heads/connect/host:refs/heads/connect/host
