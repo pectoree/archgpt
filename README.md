@@ -11,7 +11,7 @@ Wajib atur environment variable berikut pada panel hosting:
 - `SAMP_SERVER_ROOT`: path absolut folder server SA-MP (opsional; dapat diatur melalui tool `set_server_root`).
 - `CHROMIUM_PATH`: path Chromium/Chrome sistem jika hosting sudah menyediakan browser sendiri (opsional).
 - `RP_SFTP_HOST`, `RP_SFTP_PORT`, `RP_SFTP_USER`, `RP_SFTP_PASSWORD`: kredensial SFTP akun server RP (password hanya di environment panel Bot).
-- `RP_SFTP_HOST_FINGERPRINT`: fingerprint host SSH format `SHA256:...`; wajib untuk verifikasi identitas server.
+- `RP_SFTP_HOST_FINGERPRINT`: fingerprint host SSH format `SHA256:...`; wajib untuk verifikasi identitas server. Jika `ssh-keyscan` menampilkan beberapa host key, masukkan fingerprint SHA256 yang diterima dipisahkan koma.
 - `RP_SFTP_REMOTE_ROOT`: root SFTP server RP (default `/`; pada akun RP yang diaudit, root berisi `server.cfg` dan `gamemodes/`).
 - `RP_DEPLOY_ARTIFACT_DIR`: folder lokal untuk staging `arch.amx` (default `./artifacts`).
 
