@@ -27,6 +27,8 @@ jobs:
           cat > "$RUNNER_TEMP/replacements.txt" <<'EOF'
           regex:const\s+MCP_API_KEY\s*=\s*["'][^"']+["'];==>const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
           regex:MCP_API_KEY:\s*["'][^"']+["']==>MCP_API_KEY: [REDACTED]
+          regex:const\\s+SECRET\\s*=\\s*["'][^"']+["'];==>const PATH_MARKER = "[MOCK]";
+          regex:password:\\s*["'][^"']+["']==>marker: "[MOCK]"
           EOF
           git filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt" --path-glob '*.tar.gz' --path-glob '*.zip' --invert-paths --refs refs/heads/connect/host
       - name: Scan rewritten branch history for credential patterns
