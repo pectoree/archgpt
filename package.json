@@ -11,10 +11,9 @@
     "check": "node --check index.js && npm run build:samp"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.18.0"
   },
   "dependencies": {
-    "@types/iconv-lite": "^0.0.1",
     "@types/node": "^25.5.0",
     "samp-mcp": "file:./samp",
     "supergateway": "4.5.0",
