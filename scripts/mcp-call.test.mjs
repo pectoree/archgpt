@@ -78,6 +78,12 @@ test("tool outside allowlist is rejected", () => {
   assert.throws(() => assertAllowedTool("rp_deploy_arch_amx"), /tidak diizinkan/);
 });
 
+test("sensitive args are rejected before they can enter a commit", () => {
+  assert.throws(() => assertSafeArgs({ marker: "[MOCK]" }), /Field sensitif/);
+  assert.throws(() => assertSafeArgs({ nested: { access_token: "must-not-commit" } }), /Field sensitif/);
+  assert.doesNotThrow(() => assertSafeArgs({ project: "default", overlay: true }));
+});
+
 test("secrets are not written into result.md", async () => {
   const mock = await mockGateway({ leak: true });
   const root = await mkdtemp(path.join(os.tmpdir(), "relay-secret-"));
