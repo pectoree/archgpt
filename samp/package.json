@@ -51,7 +51,9 @@
     "dotenv": "^17.3.1",
     "iconv-lite": "^0.7.2",
     "jschardet": "^3.1.4",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "@sparticuz/chromium": "143.0.4",
+    "puppeteer-core": "24.35.0"
   },
   "devDependencies": {
     "@types/iconv-lite": "^0.0.1",
