@@ -115,7 +115,7 @@ jobs:
           set -euo pipefail
           test_key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
           test_path_secret="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
-          printf 'MCP_API_KEY=%s\\nMCP_PATH_SECRET=%s\\nCLOUDFLARE_TUNNEL=off\\n' "$test_key" "$test_path_secret" > .env
+          printf 'MCP_API_KEY=%s\nMCP_PATH_SECRET=%s\nCLOUDFLARE_TUNNEL=off\n' "$test_key" "$test_path_secret" > .env
           env -u MCP_API_KEY -u MCP_PATH_SECRET PORT=39872 node index.js > "$RUNNER_TEMP/dotenv.log" 2>&1 &
           pid=$!
           cleanup() {
