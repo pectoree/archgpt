@@ -3,6 +3,14 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../src/rp-sftp.ts', import.meta.url), 'utf8');
 const required = [
+  "server.tool(\n    'rp_sftp_source_sync'",
+  "SOURCE_ROOTS = ['gamemodes', 'include', 'pawno/include'] as const",
+  "SOURCE_MAX_FILES = 3000",
+  "SOURCE_MAX_BYTES = 80 * 1024 * 1024",
+  "SOURCE_EXTENSIONS = new Set(['.pwn', '.inc'])",
+  "mirrorSourceDirectory(connection.sftp",
+  "localSourceRoot: SOURCE_DIR",
+  "entryPointSha256: entry.sha256",
   "server.tool(\n    'rp_sftp_status'",
   "server.tool(\n    'rp_deploy_arch_amx'",
   "server.tool(\n    'rp_sftp_log_tail'",
