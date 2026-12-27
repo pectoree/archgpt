@@ -1,0 +1,134 @@
+name: Archantum MCP Relay
+
+on:
+  push:
+    branches:
+      - connect/host
+    paths-ignore:
+      - ".archantum/results/**"
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: MCP tool from the relay allowlist
+        required: true
+        type: choice
+        options:
+          - rp_sftp_status
+          - rp_sftp_source_sync
+          - rp_sftp_log_tail
+          - get_status
+          - get_players
+          - get_rules
+          - get_server_diagnostics
+          - file_read
+          - file_read_many
+          - file_grep
+          - file_search
+          - file_tree
+          - file_list
+          - textdraw_list
+          - textdraw_preview
+          - textdraw_screenshot
+      args:
+        description: JSON object arguments for the selected tool
+        required: true
+        default: "{}"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archantum-relay-connect-host
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    if: github.ref == 'refs/heads/connect/host' && github.repository == 'pectoree/archgpt' && (github.event_name == 'workflow_dispatch' || contains(toJson(github.event.commits), '.archantum/command.json'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate push is exactly one command-file commit
+        if: github.event_name == 'push'
+        env:
+          COMMITS_JSON: ${{ toJson(github.event.commits) }}
+        run: |
+          node --input-type=module <<'NODE'
+          const commits = JSON.parse(process.env.COMMITS_JSON || "[]");
+          if (commits.length !== 1) throw new Error("Relay hanya menerima satu commit per perintah.");
+          const changed = [...new Set([...(commits[0].added || []), ...(commits[0].modified || []), ...(commits[0].removed || [])])];
+          if (changed.length !== 1 || changed[0] !== ".archantum/command.json") {
+            throw new Error("Push relay harus hanya mengubah .archantum/command.json.");
+          }
+          if ((commits[0].removed || []).includes(".archantum/command.json")) throw new Error("command.json tidak boleh dihapus.");
+          NODE
+
+      - uses: actions/checkout@v4
+        with:
+          ref: connect/host
+          fetch-depth: 0
+          persist-credentials: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "21.7.3"
+
+      - name: Run MCP relay mock tests
+        run: node --test scripts/mcp-call.test.mjs
+
+      - name: Prepare one command
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TOOL: ${{ inputs.tool }}
+          DISPATCH_ARGS: ${{ inputs.args }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          mkdir -p .archantum
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            node --input-type=module <<'NODE'
+            import { writeFile } from "node:fs/promises";
+            const args = JSON.parse(process.env.DISPATCH_ARGS || "{}");
+            if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("args input harus berupa JSON object.");
+            const command = { id: "manual-" + process.env.RUN_ID + "-" + process.env.RUN_ATTEMPT, tool: process.env.DISPATCH_TOOL, args };
+            await writeFile(".archantum/command.json", JSON.stringify(command, null, 2) + "\n");
+            NODE
+          else
+            test -f .archantum/command.json || { echo "File .archantum/command.json tidak ditemukan."; exit 1; }
+          fi
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          import { existsSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          import { assertAllowedTool, assertValidId } from "./scripts/mcp-call.mjs";
+          const command = JSON.parse(await readFile(".archantum/command.json", "utf8"));
+          assertValidId(command.id);
+          assertAllowedTool(command.tool);
+          if (!command.args || typeof command.args !== "object" || Array.isArray(command.args)) throw new Error("args harus object JSON.");
+          const dir = ".archantum/results/" + command.id;
+          if (existsSync(dir)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
+          const history = execFileSync("git", ["log", "--format=%s"], { encoding: "utf8" }).split("\n");
+          if (history.includes("relay: " + command.id)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
+          NODE
+
+      - name: Execute MCP tool and write result
+        env:
+          MCP_ENDPOINT: ${{ vars.MCP_ENDPOINT }}
+          MCP_API_KEY: ${{ secrets.MCP_API_KEY }}
+          MCP_PATH_SECRET: ${{ secrets.MCP_PATH_SECRET }}
+          MCP_CALL_TIMEOUT_MS: "120000"
+        run: node scripts/mcp-call.mjs --command .archantum/command.json --output .archantum/results
+
+      - name: Commit result to relay branch
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          set -euo pipefail
+          id="$(node -p 'JSON.parse(require("node:fs").readFileSync(".archantum/command.json","utf8")).id')"
+          git config user.name "$GIT_AUTHOR_NAME"
+          git config user.email "$GIT_AUTHOR_EMAIL"
+          git add ".archantum/results/$id"
+          git commit -m "relay: $id"
+          git push origin HEAD:connect/host
