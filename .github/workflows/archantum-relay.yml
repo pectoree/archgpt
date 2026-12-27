@@ -109,8 +109,25 @@ jobs:
           const dir = ".archantum/results/" + command.id;
           if (existsSync(dir)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
           const history = execFileSync("git", ["log", "--format=%s"], { encoding: "utf8" }).split("\n");
-          if (history.includes("relay: " + command.id)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
+          if (history.includes("relay: " + command.id) || history.includes("relay-started: " + command.id)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
           NODE
+
+      - name: Claim command ID before executing (at-most-once)
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          set -euo pipefail
+          id="$(node -p 'JSON.parse(require("node:fs").readFileSync(".archantum/command.json","utf8")).id')"
+          tool="$(node -p 'JSON.parse(require("node:fs").readFileSync(".archantum/command.json","utf8")).tool')"
+          dir=".archantum/results/$id"
+          mkdir -p "$dir"
+          printf '# Relay execution claim\n\n- ID: %s\n- Tool: %s\n- Claimed at: %s\n' "$id" "$tool" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/started.md"
+          git config user.name "$GIT_AUTHOR_NAME"
+          git config user.email "$GIT_AUTHOR_EMAIL"
+          git add "$dir/started.md"
+          git commit -m "relay-started: $id"
+          git push origin HEAD:connect/host
 
       - name: Execute MCP tool and write result
         env:
