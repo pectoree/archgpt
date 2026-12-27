@@ -70,6 +70,8 @@ jobs:
         run: |
           set -euo pipefail
           export MCP_API_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          export MCP_PATH_SECRET="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          export CLOUDFLARE_TUNNEL=off
           node index.js > "$RUNNER_TEMP/gateway.log" 2>&1 &
           pid=$!
           cleanup() {
@@ -97,6 +99,13 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/health.json"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp")" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp/wrong-secret-path")" = "404"
+          secret_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
+          if [ "$secret_status" = "401" ] || [ "$secret_status" = "404" ] || [ -z "$secret_status" ]; then echo "Secret route failed"; exit 1; fi
+          if grep -F "$MCP_PATH_SECRET" "$RUNNER_TEMP/gateway.log"; then echo "Path secret leaked"; exit 1; fi
+          grep -F "type: 'image' as const" samp/src/index.ts
+          grep -F "mimeType: 'image/png'" samp/src/index.ts
 
       - name: Test .env fallback and missing-key rejection
         shell: bash
@@ -124,7 +133,7 @@ jobs:
             cat "$RUNNER_TEMP/dotenv.log"
             exit 1
           fi
-          if grep -F "$test_key" "$RUNNER_TEMP/dotenv.log"; then
+          if grep -E "$test_key|$test_path_secret" "$RUNNER_TEMP/dotenv.log"; then
             echo "Secret leaked to logs"
             exit 1
           fi
@@ -132,7 +141,7 @@ jobs:
           wait "$pid" 2>/dev/null || true
           rm -f .env
           trap - EXIT
-          if env -u MCP_API_KEY PORT=39873 node index.js > "$RUNNER_TEMP/missing-key.log" 2>&1; then
+          if env -u MCP_API_KEY -u MCP_PATH_SECRET PORT=39873 node index.js > "$RUNNER_TEMP/missing-key.log" 2>&1; then
             echo "Startup unexpectedly accepted missing MCP_API_KEY"
             exit 1
           fi
