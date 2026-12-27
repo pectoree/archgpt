@@ -54,7 +54,8 @@
     "jschardet": "^3.1.4",
     "zod": "^3.23.8",
     "@sparticuz/chromium": "143.0.4",
-    "puppeteer-core": "24.35.0"
+    "puppeteer-core": "24.35.0",
+    "ssh2": "1.16.0"
   },
   "devDependencies": {
     "@types/node": "^25.5.0",
