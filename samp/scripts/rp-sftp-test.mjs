@@ -8,6 +8,8 @@ const required = [
   "server.tool(\n    'rp_sftp_log_tail'",
   "RP_SFTP_HOST_FINGERPRINT",
   "hostVerifier:",
+  "split(',').map(fingerprintValue)",
+  "(entry.attrs.mode & 0o170000) === 0o040000",
   "createHash('sha256')",
   "backups/arch-",
   ".arch.amx.uploading-",
