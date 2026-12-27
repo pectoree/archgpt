@@ -30,7 +30,7 @@ async function connectSftp(): Promise<SftpConnection> {
   const host = requiredEnv('RP_SFTP_HOST');
   const username = requiredEnv('RP_SFTP_USER');
   const password = requiredEnv('RP_SFTP_PASSWORD');
-  const expectedFingerprint = fingerprintValue(requiredEnv('RP_SFTP_HOST_FINGERPRINT'));
+  const expectedFingerprints = requiredEnv('RP_SFTP_HOST_FINGERPRINT').split(',').map(fingerprintValue);
   const port = Number(process.env.RP_SFTP_PORT || 2022);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('RP_SFTP_PORT tidak valid.');
@@ -66,7 +66,7 @@ async function connectSftp(): Promise<SftpConnection> {
       hostHash: 'sha256',
       hostVerifier: (hash: Buffer | string) => {
         const actual = fingerprintValue(Buffer.isBuffer(hash) ? hash.toString('base64') : String(hash));
-        return actual === expectedFingerprint;
+        return expectedFingerprints.includes(actual);
       },
     });
   });
