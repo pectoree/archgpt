@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pipeline } from 'node:stream/promises';
@@ -170,7 +170,113 @@ async function closeConnection(connection: SftpConnection): Promise<void> {
   connection.client.end();
 }
 
+const SOURCE_DIR = path.join(ARTIFACT_DIR, 'source');
+const SOURCE_ROOTS = ['gamemodes', 'include', 'pawno/include'] as const;
+const SOURCE_EXTENSIONS = new Set(['.pwn', '.inc']);
+const SOURCE_MAX_FILES = 3000;
+const SOURCE_MAX_BYTES = 80 * 1024 * 1024;
+const SOURCE_MAX_DEPTH = 8;
+
+async function listRemote(sftp: any, remote: string): Promise<any[]> {
+  return callSftp<any[]>(sftp, 'readdir', remote);
+}
+
+async function downloadRemoteFile(sftp: any, remote: string, local: string): Promise<void> {
+  await mkdir(path.dirname(local), { recursive: true });
+  await new Promise<void>((resolve, reject) => {
+    sftp.fastGet(remote, local, (error: Error | undefined) => error ? reject(error) : resolve());
+  });
+}
+
+async function mirrorSourceDirectory(
+  sftp: any,
+  remoteDir: string,
+  localDir: string,
+  depth: number,
+  state: { files: number; bytes: number; manifest: Array<{ path: string; size: number; sha256: string }> },
+): Promise<void> {
+  if (depth > SOURCE_MAX_DEPTH) throw new Error(`Source mirror melewati batas kedalaman di ${remoteDir}`);
+  const entries = await listRemote(sftp, remoteDir);
+  for (const entry of entries) {
+    const name = String(entry.filename || '');
+    if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\\\')) continue;
+    const mode = Number(entry.attrs?.mode || 0) & 0o170000;
+    const remote = path.posix.join(remoteDir, name);
+    const local = path.join(localDir, name);
+    if (mode === 0o040000) {
+      if (['.git', 'node_modules', 'logs', 'backups'].includes(name)) continue;
+      await mirrorSourceDirectory(sftp, remote, local, depth + 1, state);
+      continue;
+    }
+    // Only regular Pawn source/include files are copied. Symlinks and binaries are ignored.
+    if (mode !== 0o100000 || !SOURCE_EXTENSIONS.has(path.posix.extname(name).toLowerCase())) continue;
+    const size = Number(entry.attrs?.size || 0);
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error(`Ukuran file remote tidak valid: ${remote}`);
+    if (state.files + 1 > SOURCE_MAX_FILES || state.bytes + size > SOURCE_MAX_BYTES) {
+      throw new Error('Source mirror melewati batas 3000 file atau 80 MiB; tidak ada hasil parsial yang dipublikasikan.');
+    }
+    await downloadRemoteFile(sftp, remote, local);
+    const digest = await hashLocal(local);
+    if (digest.size !== size) throw new Error(`Ukuran hasil download tidak cocok: ${remote}`);
+    state.files += 1;
+    state.bytes += digest.size;
+    state.manifest.push({ path: remote, size: digest.size, sha256: digest.sha256 });
+  }
+}
+
 export function registerRpSftpTools(server: McpServer): void {
+
+  server.tool(
+    'rp_sftp_source_sync',
+    'Mirror only Pawn source and include files from the RP SFTP server into the Bot workspace. Copies .pwn/.inc from gamemodes, include, and pawno/include; excludes AMX binaries, configs, logs, credentials, symlinks, and unrelated files. Returns the local source root for set_server_root.',
+    {},
+    async () => {
+      let connection: SftpConnection | undefined;
+      const staging = path.join(ARTIFACT_DIR, 'source-staging');
+      try {
+        connection = await connectSftp();
+        await mkdir(ARTIFACT_DIR, { recursive: true });
+        await rm(staging, { recursive: true, force: true });
+        await mkdir(staging, { recursive: true });
+        const state = { files: 0, bytes: 0, manifest: [] as Array<{ path: string; size: number; sha256: string }> };
+        for (const root of SOURCE_ROOTS) {
+          const remote = remotePath(root);
+          if (!(await exists(connection.sftp, remote))) continue;
+          await mirrorSourceDirectory(connection.sftp, remote, path.join(staging, root), 0, state);
+        }
+        if (state.files === 0) throw new Error('Tidak ditemukan file .pwn/.inc pada folder source yang diizinkan.');
+        const entry = state.manifest.find((item) => item.path === 'gamemodes/arch.pwn');
+        if (!entry) throw new Error('gamemodes/arch.pwn tidak ditemukan. Source mirror tidak dipublikasikan.');
+        await rm(SOURCE_DIR, { recursive: true, force: true });
+        const { rename } = await import('node:fs/promises');
+        await rename(staging, SOURCE_DIR);
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              success: true,
+              localSourceRoot: SOURCE_DIR,
+              entryPoint: path.join(SOURCE_DIR, 'gamemodes', 'arch.pwn'),
+              fileCount: state.files,
+              totalBytes: state.bytes,
+              totalMiB: Number((state.bytes / 1024 / 1024).toFixed(2)),
+              roots: SOURCE_ROOTS,
+              entryPointSha256: entry.sha256,
+              manifest: state.manifest,
+              nextStep: 'Call set_server_root with localSourceRoot to enable file inspection and TextDraw tools on this synchronized source.',
+              note: 'Mirror is a point-in-time copy. Run rp_sftp_source_sync again after remote source changes.',
+            }, null, 2),
+          }],
+        };
+      } catch (error) {
+        await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+        return { content: [{ type: 'text', text: `Source sync gagal: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
+      } finally {
+        if (connection) await closeConnection(connection);
+      }
+    },
+  );
+
   server.tool(
     'rp_sftp_status',
     'Read-only check of the RP SFTP connection, remote server root, active gamemode config, current arch.amx, and locally staged deployment artifact. Host-key fingerprint verification is mandatory.',
