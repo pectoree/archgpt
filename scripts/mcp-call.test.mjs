@@ -73,9 +73,14 @@ test("duplicate ID is rejected", async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("tool outside allowlist is rejected", () => {
-  assert.ok(ALLOWED_TOOLS.has("rp_sftp_status"));
-  assert.throws(() => assertAllowedTool("rp_deploy_arch_amx"), /tidak diizinkan/);
+test("read, edit and visual asset tools are allowlisted while production deploy stays gated", () => {
+  for (const tool of ["rp_sftp_status", "file_edit", "textdraw_list", "textdraw_update", "textdraw_screenshot", "txd_scan", "txd_save", "model_preview"]) {
+    assert.ok(ALLOWED_TOOLS.has(tool), tool + " should be allowed");
+    assert.doesNotThrow(() => assertAllowedTool(tool));
+  }
+  for (const tool of ["rp_deploy_arch_amx", "compile_and_load_pawn", "manage_server"]) {
+    assert.throws(() => assertAllowedTool(tool), /tidak diizinkan/);
+  }
 });
 
 test("sensitive args are rejected before they can enter a commit", () => {
