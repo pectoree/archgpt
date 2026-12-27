@@ -531,7 +531,7 @@ function parsePawnTextdraws(source: string): {
         def.textSizeX = parsePawnNumber(a0);
         def.textSizeY = parsePawnNumber(args[1] ?? '');
         break;
-      case 'Pos':
+      case 'Pos': case 'SetPos':
         def.x = parsePawnNumber(a0);
         def.y = parsePawnNumber(args[1] ?? '');
         break;
