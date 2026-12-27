@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pipeline } from 'node:stream/promises';
@@ -235,7 +235,7 @@ async function mirrorSourceDirectory(
   const entries = await listRemote(sftp, remoteDir);
   for (const entry of entries) {
     const name = String(entry.filename || '');
-    if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\\\')) continue;
+    if (!name || name === '.' || name === '..' || name.includes('/') || name.includes(String.fromCharCode(92))) continue;
     const mode = Number(entry.attrs?.mode || 0) & 0o170000;
     const remote = path.posix.join(remoteDir, name);
     const local = path.join(localDir, name);
@@ -283,9 +283,18 @@ export function registerRpSftpTools(server: McpServer): void {
         if (state.files === 0) throw new Error('Tidak ditemukan file .pwn/.inc pada folder source yang diizinkan.');
         const entry = state.manifest.find((item) => item.path === 'gamemodes/arch.pwn');
         if (!entry) throw new Error('gamemodes/arch.pwn tidak ditemukan. Source mirror tidak dipublikasikan.');
-        await rm(SOURCE_DIR, { recursive: true, force: true });
-        const { rename } = await import('node:fs/promises');
-        await rename(staging, SOURCE_DIR);
+        const previous = `${SOURCE_DIR}.previous-${Date.now()}`;
+        const hadPrevious = await (async () => {
+          try { await stat(SOURCE_DIR); return true; } catch { return false; }
+        })();
+        if (hadPrevious) await rename(SOURCE_DIR, previous);
+        try {
+          await rename(staging, SOURCE_DIR);
+        } catch (publishError) {
+          if (hadPrevious) await rename(previous, SOURCE_DIR).catch(() => undefined);
+          throw publishError;
+        }
+        if (hadPrevious) await rm(previous, { recursive: true, force: true });
         return {
           content: [{
             type: 'text',
