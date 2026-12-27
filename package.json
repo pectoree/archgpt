@@ -18,5 +18,8 @@
     "supergateway": "4.5.0",
     "typescript": "5.8.3",
     "dotenv": "^17.4.2"
+  },
+  "overrides": {
+    "@hono/node-server": "2.1.13"
   }
 }
