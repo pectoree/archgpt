@@ -30,6 +30,20 @@ on:
           - textdraw_list
           - textdraw_preview
           - textdraw_screenshot
+          - file_edit
+          - textdraw_create
+          - textdraw_update
+          - textdraw_delete
+          - textdraw_import
+          - textdraw_export
+          - txd_scan
+          - txd_open
+          - txd_import_texture
+          - txd_texture
+          - txd_export_texture
+          - txd_save
+          - model_scan
+          - model_preview
       args:
         description: JSON object arguments for the selected tool
         required: true
