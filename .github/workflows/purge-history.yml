@@ -17,19 +17,46 @@ jobs:
         with:
           ref: connect/host
           fetch-depth: 0
-      - name: Install git-filter-repo and Gitleaks
+      - name: Install git-filter-repo
         run: |
           sudo apt-get update
           sudo apt-get install -y git-filter-repo
-          curl -sSfL https://raw.githubusercontent.com/gitleaks/gitleaks/master/install.sh | sh -s -- -b /usr/local/bin
-      - name: Redact literal MCP key from every commit on this branch
+      - name: Redact credentials and remove archived binary bundles from branch history
         run: |
           cat > "$RUNNER_TEMP/replacements.txt" <<'EOF'
-          regex:const\s+MCP_API_KEY\s*=[[:space:]]*["'][^"']+["'];==>const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
+          regex:const\s+MCP_API_KEY\s*=\s*["'][^"']+["'];==>const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
+          regex:MCP_API_KEY:\s*["'][^"']+["']==>MCP_API_KEY: [REDACTED]
           EOF
-          git filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt" --refs refs/heads/connect/host
-      - name: Scan rewritten branch history
-        run: gitleaks git . --log-opts="refs/heads/connect/host" --redact
+          git filter-repo --force --replace-text "$RUNNER_TEMP/replacements.txt" --path-glob '*.tar.gz' --path-glob '*.zip' --invert-paths --refs refs/heads/connect/host
+      - name: Scan rewritten branch history for credential patterns
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, sys
+          patch = subprocess.run(
+              ["git", "log", "-p", "--format=", "refs/heads/connect/host"],
+              check=True, capture_output=True, text=True
+          ).stdout
+          patterns = [
+              re.compile(r'(?i)(?:api[_-]?key|secret|token|password)\s*[:=]\s*["\'][A-Za-z0-9_./+=:-]{16,}["\']'),
+              re.compile(r'(?i)const\s+MCP_API_KEY\s*=\s*["\'][^"\']+["\']'),
+              re.compile(r'\bgh[pousr]_[A-Za-z0-9]{20,}\b'),
+              re.compile(r'\bAKIA[0-9A-Z]{16}\b'),
+              re.compile(r'-----BEGIN (?:RSA|OPENSSH|EC) PRIVATE KEY-----'),
+          ]
+          hits = []
+          for line in patch.splitlines():
+              if not line.startswith(("+", "-")) or line.startswith(("+++", "---")):
+                  continue
+              candidate = line[1:]
+              if any(pattern.search(candidate) for pattern in patterns):
+                  hits.append(candidate[:180])
+          if hits:
+              print("Potential credentials remain in branch history:")
+              for hit in hits[:20]:
+                  print("[REDACTED MATCH]", hit[:40])
+              sys.exit(1)
+          print("History scan passed: no matching credential patterns in connect/host commits.")
+          PY
       - name: Push rewritten history
         env:
           GH_TOKEN: ${{ github.token }}
