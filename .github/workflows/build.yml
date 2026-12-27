@@ -44,6 +44,8 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package-lock.json
             git commit -m "Refresh Node 21 compatible lockfile"
+            git fetch origin connect/host
+            git rebase origin/connect/host
             git push origin HEAD:connect/host
           fi
       - name: Install bridge dependencies from lockfile
