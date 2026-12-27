@@ -1,0 +1,52 @@
+name: Build and test bridge
+
+on:
+  push:
+    branches:
+      - connect/host
+    paths-ignore:
+      - "samp/dist/**"
+      - "package-lock.json"
+      - "samp/package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: connect/host
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            package.json
+            samp/package.json
+      - name: Install samp-mcp development dependencies
+        run: npm install --prefix samp --no-audit --no-fund
+      - name: Run samp-mcp checks and integration tests
+        run: npm --prefix samp run check
+      - name: Install bridge dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build local samp-mcp from source
+        run: npm run check
+      - name: Commit lockfiles and compiled output
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json samp/package-lock.json samp/dist
+          if git diff --cached --quiet; then
+            echo "No generated changes to commit."
+            exit 0
+          fi
+          git commit -m "build: update lockfiles and compiled samp-mcp"
+          git push origin HEAD:connect/host
