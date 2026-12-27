@@ -20,14 +20,15 @@
     "lint": "eslint src",
     "deadcode": "node scripts/check-dead-methods.mjs",
     "prune": "ts-prune -e",
-    "check": "npm run lint && npm run deadcode && npm run prune && npm run build && npm run test:model && npm run test:txd && npm run test:txd-quality && npm run test:textdraw",
+    "check": "npm run lint && npm run deadcode && npm run prune && npm run build && npm run test:model && npm run test:txd && npm run test:txd-quality && npm run test:textdraw && npm run test:rp-sftp",
     "demo:textdraw": "node scripts/textdraw-demo.mjs",
     "demo:model": "node scripts/model-demo.mjs",
     "demo:txd": "node scripts/txd-demo.mjs",
     "test:textdraw": "node scripts/textdraw-mcp-test.mjs",
     "test:model": "node scripts/model-demo.mjs",
     "test:txd": "node scripts/txd-demo.mjs",
-    "test:txd-quality": "node scripts/txd-dxt-quality.mjs"
+    "test:txd-quality": "node scripts/txd-dxt-quality.mjs",
+    "test:rp-sftp": "node scripts/rp-sftp-test.mjs"
   },
   "keywords": [
     "samp",
