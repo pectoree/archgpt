@@ -23,6 +23,7 @@ jobs:
           sudo apt-get install -y git-filter-repo
       - name: Redact credentials and remove archived binary bundles from branch history
         run: |
+          echo "ORIGINAL_HEAD=$(git rev-parse refs/heads/connect/host)" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/replacements.txt" <<'EOF'
           regex:const\s+MCP_API_KEY\s*=\s*["'][^"']+["'];==>const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
           regex:MCP_API_KEY:\s*["'][^"']+["']==>MCP_API_KEY: [REDACTED]
@@ -62,4 +63,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin refs/heads/connect/host:refs/heads/connect/host
+          git push --force-with-lease=refs/heads/connect/host:$ORIGINAL_HEAD origin refs/heads/connect/host:refs/heads/connect/host
