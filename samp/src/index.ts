@@ -1925,7 +1925,12 @@ async function main() {
   // Try immediate init if env is present
   const root = process.env.SAMP_SERVER_ROOT;
   if (root) {
-      try { await updateConnection(root, process.env.SAMP_HOST || '127.0.0.1'); } catch {}
+    try {
+      await updateConnection(root, process.env.SAMP_HOST || '127.0.0.1');
+      fileTools.setRoot(root);
+    } catch (error: any) {
+      console.error(`[SAMP MCP] Gagal menginisialisasi SAMP_SERVER_ROOT "${root}": ${error.message}`);
+    }
   }
 
   const transport = new StdioServerTransport();
