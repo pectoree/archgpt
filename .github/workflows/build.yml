@@ -36,7 +36,7 @@ jobs:
       - name: Verify RP SFTP deployment safety contract
         run: npm --prefix samp run test:rp-sftp
       - name: Refresh root lockfile for Node 21-compatible dependencies
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Commit refreshed lockfile when changed
         run: |
           if ! git diff --quiet -- package-lock.json; then
