@@ -26,12 +26,48 @@ function fingerprintValue(value: string): string {
   return value.replace(/^SHA256:/i, '').replace(/=+$/, '').trim();
 }
 
+function resolveHostFingerprints(host: string, port: number): string[] {
+  const direct = process.env.RP_SFTP_HOST_FINGERPRINT?.trim();
+  if (direct) {
+    const pins = direct.split(',').map(fingerprintValue).filter(Boolean);
+    if (pins.length) return pins;
+  }
+
+  const knownHosts = process.env.RP_SFTP_KNOWN_HOSTS?.trim();
+  if (!knownHosts) {
+    throw new Error('Atur RP_SFTP_HOST_FINGERPRINT atau RP_SFTP_KNOWN_HOSTS untuk verifikasi host key.');
+  }
+  const acceptedHosts = new Set([host, `[${host}]:${port}`]);
+  const pins: string[] = [];
+  for (const line of knownHosts.split(/\\r?\\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const parts = trimmed.split(/\\s+/);
+    if (parts.length >= 3) {
+      const hostPatterns = parts[0].split(',');
+      const hostMatches = hostPatterns.some((pattern) =>
+        acceptedHosts.has(pattern) || pattern.startsWith('|1|'),
+      );
+      if (!hostMatches) continue;
+      try {
+        const digest = createHash('sha256').update(Buffer.from(parts[2], 'base64')).digest('base64');
+        pins.push(fingerprintValue(digest));
+      } catch { /* malformed known_hosts entry */ }
+    } else if (/^(SHA256:)?[A-Za-z0-9+/]{30,}={0,2}$/.test(trimmed)) {
+      pins.push(fingerprintValue(trimmed));
+    }
+  }
+  const unique = [...new Set(pins)];
+  if (!unique.length) throw new Error('RP_SFTP_KNOWN_HOSTS tidak memuat host key/fingerprint yang cocok untuk host dan port RP.');
+  return unique;
+}
+
 async function connectSftp(): Promise<SftpConnection> {
-  const host = requiredEnv('RP_SFTP_HOST');
-  const username = requiredEnv('RP_SFTP_USER');
+  const host = process.env.RP_SFTP_HOST?.trim() || 'node.viancloud.my.id';
+  const username = process.env.RP_SFTP_USERNAME?.trim() || requiredEnv('RP_SFTP_USER');
   const password = requiredEnv('RP_SFTP_PASSWORD');
-  const expectedFingerprints = requiredEnv('RP_SFTP_HOST_FINGERPRINT').split(',').map(fingerprintValue);
   const port = Number(process.env.RP_SFTP_PORT || 2022);
+  const expectedFingerprints = resolveHostFingerprints(host, port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('RP_SFTP_PORT tidak valid.');
   }
