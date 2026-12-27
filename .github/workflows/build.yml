@@ -148,7 +148,7 @@ jobs:
             echo "Startup unexpectedly accepted missing MCP_API_KEY"
             exit 1
           fi
-          grep -F "environment variable panel hosting atau file .env" "$RUNNER_TEMP/missing-key.log"
+          grep -F "environment variable panel hosting atau .env" "$RUNNER_TEMP/missing-key.log"
           if grep -F "$test_key" "$RUNNER_TEMP/missing-key.log"; then
             echo "Secret leaked to logs"
             exit 1
