@@ -121,6 +121,15 @@ function startPublicProxy() {
         res.end("Not Found");
         return;
       }
+      const relayAuth = req.headers.authorization;
+      if (relayAuth) {
+        const relayMatch = /^Bearer\\s+(.+)$/i.exec(relayAuth);
+        if (!relayMatch || !safeEqual(relayMatch[1], MCP_API_KEY)) {
+          res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "Unauthorized" }));
+          return;
+        }
+      }
       req.url = MCP_PATH + url.search;
       proxyToGateway(req, res);
       return;
