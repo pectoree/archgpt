@@ -8,7 +8,7 @@ import { ALLOWED_TOOLS, assertAllowedTool, assertSafeArgs, assertUniqueId, callM
 
 const PNG = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
 const KEY = "mock-api-key-never-log";
-const PATH_MARKER = "[MOCK]";
+const PATH_MARKER = "mock-path-marker-never-log";
 
 function mockGateway(options = {}) {
   let initialized = false;
@@ -17,7 +17,7 @@ function mockGateway(options = {}) {
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString("utf8");
     if (req.headers.authorization !== "Bearer " + KEY) { res.writeHead(401); res.end("bad auth"); return; }
-    if (req.url !== "/mcp/" + SECRET) { res.writeHead(404); res.end("bad path"); return; }
+    if (req.url !== "/mcp/" + PATH_MARKER) { res.writeHead(404); res.end("bad path"); return; }
     if (body.includes("notifications/initialized")) { res.writeHead(202); res.end(); return; }
     const payload = JSON.parse(body);
     if (payload.method === "initialize") {
@@ -27,7 +27,7 @@ function mockGateway(options = {}) {
       return;
     }
     if (payload.method === "tools/call" && initialized && req.headers["mcp-session-id"] === "mock-session") {
-      const content = [{ type: "text", text: options.leak ? "response " + KEY + " " + SECRET : "connected: true" }];
+      const content = [{ type: "text", text: options.leak ? "response " + KEY + " " + PATH_MARKER : "connected: true" }];
       if (options.image) content.push({ type: "image", mimeType: "image/png", data: PNG.toString("base64") });
       res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "mock-session" });
       res.end(JSON.stringify({ jsonrpc: "2.0", id: payload.id, result: { content } }));
@@ -37,7 +37,7 @@ function mockGateway(options = {}) {
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => {
     const address = server.address();
-    resolve({ server, endpoint: "http://127.0.0.1:" + address.port + "/mcp/" + SECRET });
+    resolve({ server, endpoint: "http://127.0.0.1:" + address.port + "/mcp/" + PATH_MARKER });
   }));
 }
 
@@ -92,11 +92,11 @@ test("secrets are not written into result.md", async () => {
     await writeResult({
       outputDir: root, id: "safe", tool: "rp_sftp_status",
       args: { marker: "private-test-marker", safe: "ok" }, result,
-      secrets: [KEY, SECRET, "private-test-marker"],
+      secrets: [KEY, PATH_MARKER, "private-test-marker"],
     });
     const md = await readFile(path.join(root, "result.md"), "utf8");
     assert.ok(!md.includes(KEY));
-    assert.ok(!md.includes(SECRET));
+    assert.ok(!md.includes(PATH_MARKER));
     assert.ok(!md.includes("private-test-marker"));
     assert.match(md, /REDACTED/);
   } finally { mock.server.close(); await rm(root, { recursive: true, force: true }); }
