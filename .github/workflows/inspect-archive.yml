@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract and print configuration with secrets redacted
+      - name: Extract archive and inspect safe configuration
         shell: bash
         run: |
           set -euo pipefail
@@ -25,14 +25,13 @@ jobs:
           out="$RUNNER_TEMP/host-archive"
           mkdir -p "$out"
           tar -xzf "$archive" -C "$out"
-          echo "ARCHIVE_SIZE=$(stat -c%s "$archive")"
           echo "EXTRACTED_FILES_BEGIN"
           find "$out" -maxdepth 2 -type f -printf '%P (%s bytes)\n' | sort
           echo "EXTRACTED_FILES_END"
           python3 - "$out" <<'PY'
           import pathlib, re, sys
           root = pathlib.Path(sys.argv[1])
-          names = ["index.js", "package.json", "package-lock.json", "README.md", "tsconfig.json", ".gitignore", ".npmrc"]
+          names = ["index.js", "package.json", "README.md", "tsconfig.json", ".gitignore", ".npmrc"]
           patterns = [
               (re.compile(r'(?i)(MCP_API_KEY\s*=\s*["\x27])[^"\x27]*'), r'\1[REDACTED]'),
               (re.compile(r'(?i)((?:api[_-]?key|token|password|secret)\s*[:=]\s*["\x27])[^"\x27]*'), r'\1[REDACTED]'),
@@ -48,3 +47,17 @@ jobs:
               print(f"\n===== {name} (redacted) =====")
               print(text)
           PY
+      - name: Install locked dependencies and inspect samp-mcp package
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/host-archive"
+          npm ci --prefix "$out" --ignore-scripts --no-audit --no-fund
+          pkg="$out/node_modules/samp-mcp"
+          test -f "$pkg/package.json"
+          echo "SAMP_MCP_PACKAGE_BEGIN"
+          cat "$pkg/package.json"
+          echo "SAMP_MCP_PACKAGE_END"
+          echo "SAMP_MCP_FILES_BEGIN"
+          find "$pkg" -maxdepth 4 -type f -printf '%P (%s bytes)\n' | sort
+          echo "SAMP_MCP_FILES_END"
