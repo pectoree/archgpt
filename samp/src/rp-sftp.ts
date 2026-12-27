@@ -113,6 +113,27 @@ async function mkdirs(sftp: any, remote: string): Promise<void> {
   }
 }
 
+async function replaceRemote(sftp: any, source: string, target: string, rollback: string): Promise<void> {
+  if (typeof sftp.ext_openssh_rename === 'function') {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        sftp.ext_openssh_rename(source, target, (error: Error | undefined) => error ? reject(error) : resolve());
+      });
+      return;
+    } catch { /* server may not support the OpenSSH atomic rename extension */ }
+  }
+
+  const hadTarget = await exists(sftp, target);
+  if (hadTarget) await callSftp(sftp, 'rename', target, rollback);
+  try {
+    await callSftp(sftp, 'rename', source, target);
+  } catch (error) {
+    if (hadTarget) await callSftp(sftp, 'rename', rollback, target).catch(() => undefined);
+    throw error;
+  }
+  if (hadTarget) await callSftp(sftp, 'unlink', rollback).catch(() => undefined);
+}
+
 async function hashLocal(file: string): Promise<{ sha256: string; size: number }> {
   const info = await stat(file);
   if (!info.isFile()) throw new Error('Artifact bukan file biasa.');
@@ -228,7 +249,7 @@ export function registerRpSftpTools(server: McpServer): void {
         await mkdirs(sftp, backupDir);
         if (!(await exists(sftp, target))) throw new Error('File produksi gamemodes/arch.amx tidak ditemukan.');
         const before = await hashRemote(sftp, target);
-        await pipeline(sftp.createReadStream(target), sftp.createWriteStream(backup, { flags: 'wx' }));
+        await pipeline(sftp.createReadStream(target), sftp.createWriteStream(backup));
         const backupHash = await hashRemote(sftp, backup);
         if (backupHash.sha256 !== before.sha256 || backupHash.size !== before.size) {
           throw new Error('Verifikasi backup gagal. File produksi tidak disentuh.');
@@ -244,33 +265,23 @@ export function registerRpSftpTools(server: McpServer): void {
           throw new Error('Verifikasi upload gagal. File produksi tetap utuh.');
         }
 
-        let replaced = false;
-        if (typeof sftp.ext_openssh_rename === 'function') {
-          try {
-            await new Promise<void>((resolve, reject) => {
-              sftp.ext_openssh_rename(temporary, target, (error: Error | undefined) => error ? reject(error) : resolve());
-            });
-            replaced = true;
-          } catch { /* use portable rollback sequence below */ }
-        }
-        if (!replaced) {
-          await callSftp(sftp, 'rename', target, rollback);
-          try {
-            await callSftp(sftp, 'rename', temporary, target);
-            temporary = '';
-            replaced = true;
-          } catch (error) {
-            await callSftp(sftp, 'rename', rollback, target).catch(() => undefined);
-            throw error;
-          }
-          await callSftp(sftp, 'unlink', rollback).catch(() => undefined);
-        } else {
-          temporary = '';
-        }
+        await replaceRemote(sftp, temporary, target, rollback);
+        temporary = '';
 
         const after = await hashRemote(sftp, target);
         if (after.sha256 !== staged.sha256 || after.size !== staged.size) {
-          throw new Error('File sudah diganti tetapi verifikasi akhir gagal. Backup tersedia di ' + backup);
+          const restoreTemp = remotePath(`gamemodes/.arch.amx.restore-${Date.now()}`);
+          await pipeline(sftp.createReadStream(backup), sftp.createWriteStream(restoreTemp));
+          const restoredCopy = await hashRemote(sftp, restoreTemp);
+          if (restoredCopy.sha256 !== before.sha256 || restoredCopy.size !== before.size) {
+            throw new Error('Verifikasi akhir gagal dan salinan restore tidak valid. Backup asli tetap tersedia di ' + backup);
+          }
+          await replaceRemote(sftp, restoreTemp, target, rollback);
+          const restored = await hashRemote(sftp, target);
+          if (restored.sha256 !== before.sha256 || restored.size !== before.size) {
+            throw new Error('Verifikasi akhir gagal; pemulihan otomatis belum terverifikasi. Backup asli tersedia di ' + backup);
+          }
+          throw new Error('Checksum setelah penggantian tidak cocok. AMX lama berhasil dipulihkan dan diverifikasi; backup: ' + backup);
         }
         return {
           content: [{
