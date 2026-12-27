@@ -10,6 +10,10 @@ Wajib atur environment variable berikut pada panel hosting:
 - `PORT` atau `SERVER_PORT`: port yang disediakan hosting (umumnya otomatis).
 - `SAMP_SERVER_ROOT`: path absolut folder server SA-MP (opsional; dapat diatur melalui tool `set_server_root`).
 - `CHROMIUM_PATH`: path Chromium/Chrome sistem jika hosting sudah menyediakan browser sendiri (opsional).
+- `RP_SFTP_HOST`, `RP_SFTP_PORT`, `RP_SFTP_USER`, `RP_SFTP_PASSWORD`: kredensial SFTP akun server RP (password hanya di environment panel Bot).
+- `RP_SFTP_HOST_FINGERPRINT`: fingerprint host SSH format `SHA256:...`; wajib untuk verifikasi identitas server.
+- `RP_SFTP_REMOTE_ROOT`: root SFTP server RP (default `/`; pada akun RP yang diaudit, root berisi `server.cfg` dan `gamemodes/`).
+- `RP_DEPLOY_ARTIFACT_DIR`: folder lokal untuk staging `arch.amx` (default `./artifacts`).
 
 Token tidak boleh ditulis di `index.js`, README, file konfigurasi publik, atau commit Git. Jika token lama pernah tersimpan di repo, rotasi token tersebut di panel hosting.
 
@@ -35,6 +39,26 @@ Autentikasi gateway menggunakan Bearer token atau header `X-API-Key`.
 Folder `samp` berisi source fork `samp-mcp` (MIT) yang digunakan sebagai package lokal. Tool CRUD, import/export, dan editor preview bawaan tetap dipertahankan. Tool tambahan `textdraw_screenshot` mengembalikan PNG 640x480 sebagai MCP image beserta daftar bounding box; `overlay=true` menambahkan label ID dan outline pada gambar.
 
 Screenshot menggunakan headless Chromium. Paket Chromium menambah ukuran instalasi; jika hosting menyediakan browser sendiri, atur `CHROMIUM_PATH`.
+
+## Deployment RP melalui SFTP
+
+Bridge menyediakan tool MCP berikut:
+
+- `rp_sftp_status`: koneksi read-only, daftar root, mode aktif, checksum AMX produksi, dan checksum artifact lokal.
+- `rp_deploy_arch_amx`: backup AMX lama, upload ke file sementara, verifikasi SHA-256 + ukuran, lalu ganti file produksi. Tool wajib menerima SHA-256 artifact dan `confirm: true`.
+- `rp_sftp_log_tail`: membaca bagian akhir `log.txt` atau `svlog.txt`.
+
+Letakkan file hasil compile bernama `arch.amx` di `RP_DEPLOY_ARTIFACT_DIR`. Default-nya folder `artifacts/` di direktori kerja aplikasi Bot. Jalankan `rp_sftp_status`, cocokkan SHA-256, lalu panggil `rp_deploy_arch_amx` dengan hash yang sama. Backup disimpan di `/backups/` pada root SFTP RP. Tool tidak pernah menjalankan restart.
+
+Sebelum mengisi fingerprint, ambil fingerprint host dari Termux:
+
+```bash
+ssh-keyscan -p 2022 node.viancloud.my.id 2>/dev/null | ssh-keygen -lf - -E sha256
+```
+
+Masukkan nilai SHA256 yang ditampilkan ke `RP_SFTP_HOST_FINGERPRINT`. Jangan menonaktifkan verifikasi host key. Simpan password SFTP sebagai environment secret di panel Bot; jangan masukkan ke GitHub, README, command argument, atau chat.
+
+Deployment hanya berjalan setelah file lokal dan remote berhasil diverifikasi. Jika upload atau verifikasi gagal, file produksi tidak diganti. Setelah deployment sukses, restart server secara manual dari panel RP, lalu periksa log melalui `rp_sftp_log_tail`.
 
 ## Akses server SA-MP
 
