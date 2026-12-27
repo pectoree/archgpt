@@ -178,11 +178,6 @@ let tunnelTask;
 let closing = false;
 let quickUrlPrinted = false;
 
-function connectorUrl(baseUrl) {
-  const normalized = baseUrl.replace(/\/$/, "");
-  return `${normalized}${MCP_PATH}/${MCP_PATH_SECRET}`;
-}
-
 function startTunnelProcess(binary, args, mode) {
   return new Promise((resolve) => {
     const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], env: PERMANENT_TUNNEL_TOKEN ? { ...process.env, TUNNEL_TOKEN: PERMANENT_TUNNEL_TOKEN } : process.env });
