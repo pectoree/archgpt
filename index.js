@@ -129,7 +129,12 @@ function startPublicProxy() {
     if (url.pathname === MCP_PATH) {
       const auth = req.headers.authorization || "";
       const match = /^Bearer\s+(.+)$/i.exec(auth);
-      if (!match || !safeEqual(match[1], MCP_API_KEY)) {
+      if (!match) {
+        res.writeHead(404, { "content-type": "text/plain" });
+        res.end("Not Found");
+        return;
+      }
+      if (!safeEqual(match[1], MCP_API_KEY)) {
         res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
         res.end(JSON.stringify({ error: "Unauthorized" }));
         return;
@@ -177,7 +182,6 @@ function startTunnelProcess(binary, args, mode) {
         quickUrlPrinted = true;
         console.log("[Archantum MCP] Connector URL: " + connectorUrl(match[0]));
         console.warn("[Archantum MCP] PERINGATAN: URL di atas memuat path secret. Perlakukan sebagai password; jangan bagikan ke publik.");
-        if (!resolved) { resolved = true; resolve(true); }
       }
     };
     child.stdout.on("data", onData);
