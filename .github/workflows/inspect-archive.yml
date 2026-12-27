@@ -17,13 +17,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: List archive entries without exposing file contents
+      - name: Extract and print configuration with secrets redacted
         shell: bash
         run: |
           set -euo pipefail
           archive="archive-2026-12-27T171343+0800.tar.gz"
-          test -f "$archive"
+          out="$RUNNER_TEMP/host-archive"
+          mkdir -p "$out"
+          tar -xzf "$archive" -C "$out"
           echo "ARCHIVE_SIZE=$(stat -c%s "$archive")"
-          echo "ARCHIVE_ENTRIES_BEGIN"
-          tar -tzf "$archive"
-          echo "ARCHIVE_ENTRIES_END"
+          echo "EXTRACTED_FILES_BEGIN"
+          find "$out" -maxdepth 2 -type f -printf '%P (%s bytes)\n' | sort
+          echo "EXTRACTED_FILES_END"
+          python3 - "$out" <<'PY'
+          import pathlib, re, sys
+          root = pathlib.Path(sys.argv[1])
+          names = ["index.js", "package.json", "package-lock.json", "README.md", "tsconfig.json", ".gitignore", ".npmrc"]
+          patterns = [
+              (re.compile(r'(?i)(MCP_API_KEY\s*=\s*["\x27])[^"\x27]*'), r'\1[REDACTED]'),
+              (re.compile(r'(?i)((?:api[_-]?key|token|password|secret)\s*[:=]\s*["\x27])[^"\x27]*'), r'\1[REDACTED]'),
+              (re.compile(r'(?i)(Bearer\s+)[A-Za-z0-9._~+/-]+=*'), r'\1[REDACTED]'),
+          ]
+          for name in names:
+              path = root / name
+              if not path.is_file():
+                  continue
+              text = path.read_text(errors="replace")
+              for pattern, replacement in patterns:
+                  text = pattern.sub(replacement, text)
+              print(f"\n===== {name} (redacted) =====")
+              print(text)
+          PY
