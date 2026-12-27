@@ -1,18 +1,39 @@
 import "dotenv/config";
 import { startSupergateway } from "supergateway";
-import { createHash } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { createServer, request as httpRequest } from "node:http";
+import { spawn } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
-const HOST = "0.0.0.0";
+const MCP_PATH_SECRET = process.env.MCP_PATH_SECRET?.trim();
+const HOST = "127.0.0.1";
+const PUBLIC_HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 3000);
+const INTERNAL_PORT = Number(process.env.MCP_INTERNAL_PORT || (PORT === 65535 ? 3000 : PORT + 1));
 const MCP_PATH = "/mcp";
 const HEALTH_PATH = "/health";
 const TOOL_BIN = path.join(APP_DIR, "node_modules", ".bin", "samp-mcp");
 const LOCAL_TOOL_ENTRY = path.join(APP_DIR, "samp", "dist", "index.js");
+const CLOUDFLARED_PATH = path.join(APP_DIR, ".cache", "cloudflared");
+const QUICK_TUNNEL = (process.env.CLOUDFLARE_TUNNEL || "quick").toLowerCase() !== "off";
+const PERMANENT_TUNNEL_TOKEN = process.env.CLOUDFLARE_TUNNEL_TOKEN?.trim();
+const PERMANENT_TUNNEL_URL = process.env.CLOUDFLARE_TUNNEL_URL?.trim();
+const MIN_SECRET_LENGTH = 32;
+
+function safeEqual(actual, expected) {
+  const a = Buffer.from(actual || "");
+  const b = Buffer.from(expected || "");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function isValidSecret(value) {
+  return typeof value === "string" && value.length >= MIN_SECRET_LENGTH && /^[A-Za-z0-9_-]+$/.test(value);
+}
 
 async function sha256(file) {
   const content = await readFile(file);
@@ -24,11 +45,8 @@ async function buildIdentity() {
   const inputs = ["index.js", "samp/src/rp-sftp.ts", "samp/dist/index.js"];
   const hashes = [];
   for (const input of inputs) {
-    try {
-      hashes.push(`${input}:${await sha256(path.join(APP_DIR, input))}`);
-    } catch {
-      hashes.push(`${input}:unavailable`);
-    }
+    try { hashes.push(`${input}:${await sha256(path.join(APP_DIR, input))}`); }
+    catch { hashes.push(`${input}:unavailable`); }
   }
   const combined = createHash("sha256").update(hashes.join("\n")).digest("hex");
   return { commit: commit || "unavailable", fileHash: combined, files: hashes };
@@ -36,29 +54,185 @@ async function buildIdentity() {
 
 async function verifyLocalTool() {
   const [actualEntry, expectedEntry, packageJson] = await Promise.all([
-    realpath(TOOL_BIN),
-    realpath(LOCAL_TOOL_ENTRY),
+    realpath(TOOL_BIN), realpath(LOCAL_TOOL_ENTRY),
     readFile(path.join(APP_DIR, "samp", "package.json"), "utf8").then(JSON.parse),
   ]);
-  if (actualEntry !== expectedEntry) {
-    throw new Error("Executable node_modules/.bin/samp-mcp tidak menunjuk ke samp/dist/index.js lokal.");
-  }
-  const digest = await sha256(expectedEntry);
+  if (actualEntry !== expectedEntry) throw new Error("Executable samp-mcp tidak menunjuk ke samp/dist/index.js lokal.");
   console.log(`[Archantum MCP] Tool server: ${packageJson.name}@${packageJson.version}`);
   console.log("[Archantum MCP] Tool server source: local samp/dist (verified)");
-  console.log(`[Archantum MCP] Tool server entrypoint SHA-256: ${digest}`);
+  console.log(`[Archantum MCP] Tool server entrypoint SHA-256: ${await sha256(expectedEntry)}`);
 }
 
-if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
-  throw new Error(`Port hosting tidak valid: ${PORT}`);
+function cloudflaredAsset() {
+  const arch = os.arch();
+  const names = { x64: "amd64", arm64: "arm64", arm: "arm" };
+  const asset = names[arch];
+  if (!asset) throw new Error(`Arsitektur container tidak didukung cloudflared: ${arch}`);
+  return `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${asset}`;
 }
 
-if (!MCP_API_KEY || MCP_API_KEY.length < 32) {
-  throw new Error("MCP_API_KEY wajib diisi melalui environment variable panel hosting atau file .env di folder aplikasi (minimal 32 karakter). Nilai key tidak pernah ditampilkan di log.");
+async function ensureCloudflared() {
+  try {
+    const stat = await (await import("node:fs/promises")).stat(CLOUDFLARED_PATH);
+    if (stat.isFile()) return CLOUDFLARED_PATH;
+  } catch { /* download on first start */ }
+  await mkdir(path.dirname(CLOUDFLARED_PATH), { recursive: true });
+  console.log("[Archantum MCP] Mengunduh cloudflared untuk arsitektur container...");
+  const response = await fetch(cloudflaredAsset(), { redirect: "follow" });
+  if (!response.ok) throw new Error(`Unduhan cloudflared gagal (HTTP ${response.status}).`);
+  const binary = Buffer.from(await response.arrayBuffer());
+  if (binary.length < 1024 * 1024) throw new Error("Binary cloudflared hasil unduhan tidak valid.");
+  await writeFile(CLOUDFLARED_PATH, binary, { mode: 0o700 });
+  await chmod(CLOUDFLARED_PATH, 0o700);
+  console.log("[Archantum MCP] cloudflared siap.");
+  return CLOUDFLARED_PATH;
+}
+
+function proxyToGateway(req, res) {
+  const headers = { ...req.headers, host: `127.0.0.1:${INTERNAL_PORT}` };
+  const upstream = httpRequest({
+    host: "127.0.0.1", port: INTERNAL_PORT, method: req.method,
+    path: req.url, headers,
+  }, (upstreamResponse) => {
+    res.writeHead(upstreamResponse.statusCode || 502, upstreamResponse.headers);
+    upstreamResponse.pipe(res);
+  });
+  upstream.on("error", () => {
+    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
+    res.end("MCP gateway unavailable");
+  });
+  req.pipe(upstream);
+  res.on("close", () => upstream.destroy());
+}
+
+function startPublicProxy() {
+  const server = createServer((req, res) => {
+    const url = new URL(req.url || "/", "http://localhost");
+    if (req.method === "GET" && url.pathname === HEALTH_PATH) {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+
+    if (url.pathname.startsWith(MCP_PATH + "/")) {
+      const supplied = url.pathname.slice(MCP_PATH.length + 1);
+      if (!isValidSecret(supplied) || !safeEqual(supplied, MCP_PATH_SECRET)) {
+        res.writeHead(404, { "content-type": "text/plain" });
+        res.end("Not Found");
+        return;
+      }
+      req.url = MCP_PATH + url.search;
+      proxyToGateway(req, res);
+      return;
+    }
+
+    if (url.pathname === MCP_PATH) {
+      const auth = req.headers.authorization || "";
+      const match = /^Bearer\s+(.+)$/i.exec(auth);
+      if (!match || !safeEqual(match[1], MCP_API_KEY)) {
+        res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      req.url = MCP_PATH + url.search;
+      proxyToGateway(req, res);
+      return;
+    }
+
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("Not Found");
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(PORT, PUBLIC_HOST, () => {
+      server.removeListener("error", reject);
+      resolve(server);
+    });
+  });
 }
 
 let gateway;
+let publicServer;
+let tunnelProcess;
+let tunnelStopped = false;
+let tunnelTask;
 let closing = false;
+let quickUrlPrinted = false;
+
+function connectorUrl(baseUrl) {
+  const normalized = baseUrl.replace(/\/$/, "");
+  return `${normalized}${MCP_PATH}/${MCP_PATH_SECRET}`;
+}
+
+function startTunnelProcess(binary, args, mode) {
+  return new Promise((resolve) => {
+    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"] });
+    tunnelProcess = child;
+    let resolved = false;
+    let output = "";
+    const onData = (chunk) => {
+      output = (output + chunk.toString()).slice(-12000);
+      const match = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
+      if (match && mode === "quick" && !quickUrlPrinted) {
+        quickUrlPrinted = true;
+        console.log("[Archantum MCP] Connector URL: " + connectorUrl(match[0]));
+        console.warn("[Archantum MCP] PERINGATAN: URL di atas memuat path secret. Perlakukan sebagai password; jangan bagikan ke publik.");
+        if (!resolved) { resolved = true; resolve(true); }
+      }
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    child.once("error", () => { if (!resolved) { resolved = true; resolve(false); } });
+    child.once("exit", (code) => {
+      if (!resolved) { resolved = true; resolve(false); }
+      if (!tunnelStopped && !closing) console.warn(`[Archantum MCP] Tunnel berhenti (exit ${code ?? "unknown"}); akan dicoba ulang.`);
+    });
+  });
+}
+
+async function runTunnelSupervisor() {
+  let attempt = 0;
+  let binary;
+  try { binary = await ensureCloudflared(); }
+  catch {
+    console.error("[Archantum MCP] cloudflared tidak dapat disiapkan. Tunnel akan dicoba ulang.");
+  }
+  while (!closing && !tunnelStopped) {
+    if (!binary) {
+      try { binary = await ensureCloudflared(); }
+      catch { await new Promise(r => setTimeout(r, Math.min(60000, 2000 * (2 ** Math.min(attempt++, 5))))); continue; }
+    }
+    const permanent = Boolean(PERMANENT_TUNNEL_TOKEN);
+    const args = permanent
+      ? ["tunnel", "--no-autoupdate", "run", "--token", PERMANENT_TUNNEL_TOKEN]
+      : ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`];
+    if (permanent && PERMANENT_TUNNEL_URL && !quickUrlPrinted) {
+      quickUrlPrinted = true;
+      console.log("[Archantum MCP] Connector URL: " + connectorUrl(PERMANENT_TUNNEL_URL));
+      console.warn("[Archantum MCP] PERINGATAN: URL di atas memuat path secret. Perlakukan sebagai password; jangan bagikan ke publik.");
+    }
+    const connected = await startTunnelProcess(binary, args, permanent ? "permanent" : "quick");
+    if (closing || tunnelStopped) break;
+    attempt = connected ? 1 : Math.min(attempt + 1, 6);
+    const delay = Math.min(60000, 2000 * (2 ** Math.max(0, attempt - 1)));
+    console.log(`[Archantum MCP] Restart tunnel dalam ${Math.round(delay / 1000)} detik.`);
+    await new Promise(r => setTimeout(r, delay));
+    quickUrlPrinted = permanent ? quickUrlPrinted : false;
+  }
+}
+
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535 || !Number.isInteger(INTERNAL_PORT) || INTERNAL_PORT < 1 || INTERNAL_PORT > 65535 || PORT === INTERNAL_PORT) {
+  throw new Error("Konfigurasi PORT atau MCP_INTERNAL_PORT tidak valid.");
+}
+if (!MCP_API_KEY || MCP_API_KEY.length < MIN_SECRET_LENGTH) {
+  throw new Error("MCP_API_KEY wajib diisi melalui environment variable panel hosting atau .env (minimal 32 karakter). Nilai tidak pernah ditampilkan di log.");
+}
+if (!isValidSecret(MCP_PATH_SECRET)) {
+  throw new Error("MCP_PATH_SECRET wajib berisi minimal 32 karakter URL-safe (huruf, angka, _ atau -). Nilai tidak pernah ditampilkan di log.");
+}
+if (PERMANENT_TUNNEL_TOKEN && !PERMANENT_TUNNEL_URL) {
+  throw new Error("CLOUDFLARE_TUNNEL_URL wajib diisi saat CLOUDFLARE_TUNNEL_TOKEN digunakan.");
+}
 
 async function start() {
   console.log("[Archantum MCP] Menyiapkan gateway...");
@@ -66,47 +240,42 @@ async function start() {
   console.log(`[Archantum MCP] Port ${PORT}`);
   const identity = await buildIdentity();
   console.log(`[Archantum MCP] Commit: ${identity.commit}`);
-  console.log(`[Archantum MCP] Build hash (index.js + rp-sftp.ts + dist/index.js): ${identity.fileHash}`);
+  console.log(`[Archantum MCP] Build hash: ${identity.fileHash}`);
   for (const item of identity.files) console.log(`[Archantum MCP] Build input: ${item}`);
-
   await verifyLocalTool();
 
   gateway = await startSupergateway(
     {
-      stdio: TOOL_BIN,
-      outputTransport: "streamableHttp",
-      host: HOST,
-      port: PORT,
-      streamableHttpPath: MCP_PATH,
-      healthEndpoint: HEALTH_PATH,
-      healthCheck: "server",
-      stateful: true,
-      apiKey: MCP_API_KEY,
-      logLevel: "info",
+      stdio: TOOL_BIN, outputTransport: "streamableHttp", host: HOST,
+      port: INTERNAL_PORT, streamableHttpPath: MCP_PATH,
+      healthEndpoint: "/internal-health", healthCheck: "server",
+      stateful: true, logLevel: "error",
     },
-    {
-      logger: {
-        info: (...args) => console.log("[Supergateway]", ...args),
-        error: (...args) => console.error("[Supergateway]", ...args),
-      },
-    },
+    { logger: { info: () => {}, error: () => console.error("[Archantum MCP] Gateway internal error.") } },
   );
+  publicServer = await startPublicProxy();
+  console.log("[Archantum MCP] Gateway HTTPS proxy aktif.");
+  console.log("[Archantum MCP] Legacy endpoint /mcp: Bearer authentication.");
+  console.log("[Archantum MCP] Connector endpoint /mcp/<secret>: path authentication.");
+  console.log("[Archantum MCP] Path /mcp tanpa Bearer tetap 401; path salah 404.");
 
-  console.log("[Archantum MCP] Gateway aktif.");
-  console.log(`[Archantum MCP] Endpoint: ${MCP_PATH}`);
-  console.log(`[Archantum MCP] Health: ${HEALTH_PATH}`);
-  console.log("[Archantum MCP] Auth: Bearer token / X-API-Key aktif.");
+  if (process.env.CLOUDFLARE_TUNNEL === "off") {
+    console.warn("[Archantum MCP] Quick Tunnel dinonaktifkan melalui CLOUDFLARE_TUNNEL=off.");
+  } else {
+    tunnelTask = runTunnelSupervisor().catch(() => {
+      if (!closing) console.error("[Archantum MCP] Supervisor tunnel berhenti; kredensial tidak ditampilkan.");
+    });
+  }
 }
 
 async function shutdown(signal) {
   if (closing) return;
   closing = true;
-  console.log(`[Archantum MCP] Menerima ${signal}; menutup gateway...`);
-  try {
-    await gateway?.close();
-  } catch (error) {
-    console.error("[Archantum MCP] Gagal menutup gateway:", error);
-  }
+  tunnelStopped = true;
+  console.log(`[Archantum MCP] Menerima ${signal}; menutup layanan...`);
+  try { tunnelProcess?.kill("SIGTERM"); } catch {}
+  try { publicServer?.close(); } catch {}
+  try { await gateway?.close(); } catch { console.error("[Archantum MCP] Gagal menutup gateway."); }
   process.exit(0);
 }
 
@@ -114,6 +283,6 @@ process.once("SIGINT", () => void shutdown("SIGINT"));
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
 start().catch((error) => {
-  console.error("[Archantum MCP] START FAILED:", error?.stack || error);
+  console.error("[Archantum MCP] START FAILED:", error?.message || "unknown error");
   process.exitCode = 1;
 });
