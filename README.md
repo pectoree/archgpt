@@ -10,6 +10,7 @@ Wajib atur environment variable berikut pada panel hosting:
 - `PORT` atau `SERVER_PORT`: port yang disediakan hosting (umumnya otomatis).
 - `SAMP_SERVER_ROOT`: path absolut folder server SA-MP (opsional; dapat diatur melalui tool `set_server_root`).
 - `CHROMIUM_PATH`: path Chromium/Chrome sistem jika hosting sudah menyediakan browser sendiri (opsional).
+- `GIT_COMMIT_SHA`: commit SHA yang disuntikkan deployment platform (opsional; jika kosong, startup mencetak hash SHA-256 gabungan `index.js` dan `samp/src/rp-sftp.ts`).
 - `RP_SFTP_HOST` (default `node.viancloud.my.id`), `RP_SFTP_PORT` (default `2022`), `RP_SFTP_USERNAME` (atau nama lama `RP_SFTP_USER`), dan `RP_SFTP_PASSWORD`: koneksi SFTP RP.
 - `RP_SFTP_HOST_FINGERPRINT` atau `RP_SFTP_KNOWN_HOSTS`: pin host key wajib. Untuk `RP_SFTP_KNOWN_HOSTS`, gunakan baris format OpenSSH `known_hosts` yang cocok dengan host dan port. Jangan gunakan fingerprint yang belum diverifikasi.
 - `RP_SFTP_REMOTE_ROOT`: root SFTP server RP (default `/`; pada akun RP yang diaudit, root berisi `server.cfg` dan `gamemodes/`).
@@ -51,13 +52,13 @@ Bridge menyediakan tool MCP berikut:
 
 Letakkan file hasil compile bernama `arch.amx` di `RP_DEPLOY_ARTIFACT_DIR`. Default-nya folder `artifacts/` di direktori kerja aplikasi Bot. Jalankan `rp_sftp_status`, cocokkan SHA-256, lalu panggil `rp_deploy_arch_amx` dengan hash yang sama. Backup disimpan di `/backups/` pada root SFTP RP. Tool tidak pernah menjalankan restart.
 
-Sebelum mengisi fingerprint, ambil fingerprint host dari Termux:
+Sumber fingerprint tepercaya adalah informasi host key resmi dari penyedia hosting (panel/dokumentasi/support) atau konfirmasi langsung provider. `ssh-keyscan` hanya mengambil kunci yang disajikan jaringan saat itu; hasilnya bukan bukti identitas dan harus dibandingkan dengan sumber resmi. Untuk melihat kandidat dari Termux:
 
 ```bash
 ssh-keyscan -p 2022 node.viancloud.my.id 2>/dev/null | ssh-keygen -lf - -E sha256
 ```
 
-Masukkan nilai SHA256 yang ditampilkan ke `RP_SFTP_HOST_FINGERPRINT`. Jangan menonaktifkan verifikasi host key. Simpan password SFTP sebagai environment secret di panel Bot; jangan masukkan ke GitHub, README, command argument, atau chat. Tool `rp_sftp_source_sync` hanya menyalin file source Pawn/include yang diizinkan; jalankan ulang setelah source di hosting berubah.
+Masukkan nilai `SHA256:...` yang sudah diverifikasi ke `RP_SFTP_HOST_FINGERPRINT`. Jika kedua variabel pin (`RP_SFTP_HOST_FINGERPRINT` dan `RP_SFTP_KNOWN_HOSTS`) kosong, bootstrap aman akan mencetak `FINGERPRINT_REQUIRED` dan kandidat `SHA256:...` ke log, lalu menolak koneksi. Salin hanya setelah mencocokkan kandidat dengan penyedia hosting, set environment variable, lalu restart. Host key tidak pernah diterima otomatis. Simpan password SFTP sebagai environment secret di panel Bot; jangan masukkan ke GitHub, README, command argument, atau chat. Tool `rp_sftp_source_sync` menaruh hasil mirror di `${RP_DEPLOY_ARTIFACT_DIR || path.resolve(process.cwd(), 'artifacts')}/source` (path absolut aktual dikembalikan sebagai `localSourceRoot`). Setelah sync, panggil `set_server_root` dengan nilai `localSourceRoot` itu; `SAMP_SERVER_ROOT` hanya diperlukan jika ingin root tersebut diatur otomatis saat proses start. Entry point hasil mirror adalah `gamemodes/arch.pwn`. Jalankan sync ulang setelah source di hosting berubah.
 
 Deployment hanya berjalan setelah file lokal dan remote berhasil diverifikasi. Jika upload atau verifikasi gagal, file produksi tidak diganti. Setelah deployment sukses, restart server secara manual dari panel RP, lalu periksa log melalui `rp_sftp_log_tail`.
 
