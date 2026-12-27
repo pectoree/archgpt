@@ -16,6 +16,7 @@ on:
           - rp_sftp_status
           - rp_sftp_source_sync
           - rp_sftp_log_tail
+          - set_server_root
           - get_status
           - get_players
           - get_rules
