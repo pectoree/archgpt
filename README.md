@@ -10,8 +10,8 @@ Wajib atur environment variable berikut pada panel hosting:
 - `PORT` atau `SERVER_PORT`: port yang disediakan hosting (umumnya otomatis).
 - `SAMP_SERVER_ROOT`: path absolut folder server SA-MP (opsional; dapat diatur melalui tool `set_server_root`).
 - `CHROMIUM_PATH`: path Chromium/Chrome sistem jika hosting sudah menyediakan browser sendiri (opsional).
-- `RP_SFTP_HOST`, `RP_SFTP_PORT`, `RP_SFTP_USER`, `RP_SFTP_PASSWORD`: kredensial SFTP akun server RP (password hanya di environment panel Bot).
-- `RP_SFTP_HOST_FINGERPRINT`: fingerprint host SSH format `SHA256:...`; wajib untuk verifikasi identitas server. Jika `ssh-keyscan` menampilkan beberapa host key, masukkan fingerprint SHA256 yang diterima dipisahkan koma.
+- `RP_SFTP_HOST` (default `node.viancloud.my.id`), `RP_SFTP_PORT` (default `2022`), `RP_SFTP_USERNAME` (atau nama lama `RP_SFTP_USER`), dan `RP_SFTP_PASSWORD`: koneksi SFTP RP.
+- `RP_SFTP_HOST_FINGERPRINT` atau `RP_SFTP_KNOWN_HOSTS`: pin host key wajib. Untuk `RP_SFTP_KNOWN_HOSTS`, gunakan baris format OpenSSH `known_hosts` yang cocok dengan host dan port. Jangan gunakan fingerprint yang belum diverifikasi.
 - `RP_SFTP_REMOTE_ROOT`: root SFTP server RP (default `/`; pada akun RP yang diaudit, root berisi `server.cfg` dan `gamemodes/`).
 - `RP_DEPLOY_ARTIFACT_DIR`: folder lokal untuk staging `arch.amx` (default `./artifacts`).
 
@@ -44,6 +44,7 @@ Screenshot menggunakan headless Chromium. Paket Chromium menambah ukuran instala
 
 Bridge menyediakan tool MCP berikut:
 
+- `rp_sftp_source_sync`: mirror read-only file `.pwn` dan `.inc` dari `gamemodes/`, `include/`, dan `pawno/include/` ke workspace Bot; mengabaikan AMX, konfigurasi, log, dan kredensial. Mengembalikan path lokal untuk dipasang melalui `set_server_root`.
 - `rp_sftp_status`: koneksi read-only, daftar root, mode aktif, checksum AMX produksi, dan checksum artifact lokal.
 - `rp_deploy_arch_amx`: backup AMX lama, upload ke file sementara, verifikasi SHA-256 + ukuran, lalu ganti file produksi. Tool wajib menerima SHA-256 artifact dan `confirm: true`.
 - `rp_sftp_log_tail`: membaca bagian akhir `log.txt` atau `svlog.txt`.
@@ -56,7 +57,7 @@ Sebelum mengisi fingerprint, ambil fingerprint host dari Termux:
 ssh-keyscan -p 2022 node.viancloud.my.id 2>/dev/null | ssh-keygen -lf - -E sha256
 ```
 
-Masukkan nilai SHA256 yang ditampilkan ke `RP_SFTP_HOST_FINGERPRINT`. Jangan menonaktifkan verifikasi host key. Simpan password SFTP sebagai environment secret di panel Bot; jangan masukkan ke GitHub, README, command argument, atau chat.
+Masukkan nilai SHA256 yang ditampilkan ke `RP_SFTP_HOST_FINGERPRINT`. Jangan menonaktifkan verifikasi host key. Simpan password SFTP sebagai environment secret di panel Bot; jangan masukkan ke GitHub, README, command argument, atau chat. Tool `rp_sftp_source_sync` hanya menyalin file source Pawn/include yang diizinkan; jalankan ulang setelah source di hosting berubah.
 
 Deployment hanya berjalan setelah file lokal dan remote berhasil diverifikasi. Jika upload atau verifikasi gagal, file produksi tidak diganti. Setelah deployment sukses, restart server secara manual dari panel RP, lalu periksa log melalui `rp_sftp_log_tail`.
 
