@@ -101,11 +101,11 @@ jobs:
           import { readFile } from "node:fs/promises";
           import { existsSync } from "node:fs";
           import { execFileSync } from "node:child_process";
-          import { assertAllowedTool, assertValidId } from "./scripts/mcp-call.mjs";
+          import { assertAllowedTool, assertValidId, assertSafeArgs } from "./scripts/mcp-call.mjs";
           const command = JSON.parse(await readFile(".archantum/command.json", "utf8"));
           assertValidId(command.id);
           assertAllowedTool(command.tool);
-          if (!command.args || typeof command.args !== "object" || Array.isArray(command.args)) throw new Error("args harus object JSON.");
+          assertSafeArgs(command.args);
           const dir = ".archantum/results/" + command.id;
           if (existsSync(dir)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
           const history = execFileSync("git", ["log", "--format=%s"], { encoding: "utf8" }).split("\n");
