@@ -170,3 +170,15 @@ test("every MCP session inherits the synchronized source root", async () => {
   assert.ok(launcher.includes('const sourceRoot = path.resolve('));
   assert.ok(launcher.includes('"source",'));
 });
+
+test("launcher selects the bundled file-tools binary for Linux x64 or arm64", async () => {
+  const launcher = await readFile(new URL("../index.js", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../.github/workflows/build.yml", import.meta.url), "utf8");
+  assert.match(launcher, /process\.arch === "arm64"/);
+  assert.match(launcher, /process\.arch === "x64"/);
+  assert.match(launcher, /existsSync\(BUNDLED_FILE_TOOLS\)/);
+  assert.match(launcher, /process\.env\.SAMP_MCP_FILE_TOOLS_COMMAND = BUNDLED_FILE_TOOLS/);
+  assert.match(workflow, /mcp-file-tools_linux_amd64/);
+  assert.match(workflow, /mcp-file-tools_linux_arm64/);
+  assert.match(workflow, /sha256sum --check/);
+});
