@@ -115,7 +115,7 @@ test("secrets are not written into result.md", async () => {
 
 test("Bearer parser accepts standard Authorization header and classifies missing or malformed headers", () => {
   assert.deepEqual(parseBearer("Bearer " + KEY), { status: "present", token: KEY });
-  assert.deepEqual(parseBearer("bearer\\t" + KEY), { status: "present", token: KEY });
+  assert.deepEqual(parseBearer("bearer\t" + KEY), { status: "present", token: KEY });
   assert.deepEqual(parseBearer(""), { status: "missing", token: "" });
   assert.deepEqual(parseBearer(undefined), { status: "missing", token: "" });
   assert.deepEqual(parseBearer("Basic " + KEY), { status: "format", token: "" });
