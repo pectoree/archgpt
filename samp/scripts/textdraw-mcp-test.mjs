@@ -21,7 +21,8 @@ import { encodePng } from '../dist/txd.js';
 import { buildDff, buildTxd } from './dff-fixture.mjs';
 
 const repo = path.join(import.meta.dirname, '..');
-const root = path.join(repo, '.freebuff', 'textdraw-mcp-test');
+const artifactDir = path.join(repo, '.freebuff', 'textdraw-mcp-test-artifacts');
+const root = path.join(artifactDir, 'source');
 const SPRITE = 'test:badge';
 const PORT = Number(process.env.TEXTDRAW_TEST_PORT || 7799);
 
@@ -139,7 +140,7 @@ const transport = new StdioClientTransport({
     command: process.execPath,
     args: [path.join(repo, 'dist', 'index.js')],
     cwd: repo,
-    env: { ...process.env, SAMP_SERVER_ROOT: root },
+    env: { ...process.env, RP_DEPLOY_ARTIFACT_DIR: artifactDir, SAMP_SERVER_ROOT: root },
 });
 await client.connect(transport);
 
