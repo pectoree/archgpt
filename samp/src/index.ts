@@ -3,7 +3,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import * as dotenv from 'dotenv';
-import { readFile } from 'fs/promises';
+import { readFile, realpath } from 'fs/promises';
+import pathModule from 'node:path';
 import { SampClient } from './client.js';
 import { PawnManager } from './scripts.js';
 import { FileToolsBridge } from './filetools.js';
@@ -105,14 +106,28 @@ async function queryClient<T>(address: string | undefined, fn: (c: SampClient) =
 server.tool(
   "set_server_root",
   "Point the MCP server to a SAMP project directory. Automatically detects config and tracks the project.",
-  { 
-    path: z.string().describe("Absolute path to the SAMP server root directory"),
-    host: z.string().optional().describe("Override server IP (defaults to bind in server.cfg or 127.0.0.1)")
+  {
+    path: z.string().describe("Exact localSourceRoot returned by rp_sftp_source_sync; arbitrary filesystem roots are blocked"),
   },
-  async ({ path, host }) => {
+  async ({ path }) => {
     try {
-      const info = await updateConnection(path, host);
-      fileTools.setRoot(path);
+      const allowedRoot = pathModule.resolve(
+        process.env.RP_DEPLOY_ARTIFACT_DIR || pathModule.join(process.cwd(), 'artifacts'),
+        'source',
+      );
+      const requestedRoot = pathModule.resolve(path);
+      if (requestedRoot !== allowedRoot) {
+        throw new Error('set_server_root hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync.');
+      }
+      const [actualRoot, actualAllowedRoot] = await Promise.all([
+        realpath(requestedRoot),
+        realpath(allowedRoot),
+      ]);
+      if (actualRoot !== actualAllowedRoot) {
+        throw new Error('Path source mirror tidak cocok setelah verifikasi realpath.');
+      }
+      const info = await updateConnection(actualRoot);
+      fileTools.setRoot(actualRoot);
       const p = await pawn.detectPatterns();
       const rules = await pawn.getFormattedGuidelines();
       
