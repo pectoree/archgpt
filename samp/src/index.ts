@@ -68,6 +68,25 @@ server.resource(
   }
 );
 
+async function resolveAllowedSourceRoot(requested: string): Promise<string> {
+    const allowedRoot = pathModule.resolve(
+      process.env.RP_DEPLOY_ARTIFACT_DIR || pathModule.join(process.cwd(), 'artifacts'),
+      'source',
+    );
+    const requestedRoot = pathModule.resolve(requested);
+    if (requestedRoot !== allowedRoot) {
+      throw new Error('set_server_root hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync.');
+    }
+    const [actualRoot, actualAllowedRoot] = await Promise.all([
+      realpath(requestedRoot),
+      realpath(allowedRoot),
+    ]);
+    if (actualRoot !== actualAllowedRoot) {
+      throw new Error('Path source mirror tidak cocok setelah verifikasi realpath.');
+    }
+    return actualRoot;
+}
+
 async function updateConnection(root: string, hostOverride?: string, portOverride?: number, passOverride?: string) {
     const detected = await pawn.detectFromRoot(root);
     const host = hostOverride || detected.host || '127.0.0.1';
@@ -111,21 +130,7 @@ server.tool(
   },
   async ({ path }) => {
     try {
-      const allowedRoot = pathModule.resolve(
-        process.env.RP_DEPLOY_ARTIFACT_DIR || pathModule.join(process.cwd(), 'artifacts'),
-        'source',
-      );
-      const requestedRoot = pathModule.resolve(path);
-      if (requestedRoot !== allowedRoot) {
-        throw new Error('set_server_root hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync.');
-      }
-      const [actualRoot, actualAllowedRoot] = await Promise.all([
-        realpath(requestedRoot),
-        realpath(allowedRoot),
-      ]);
-      if (actualRoot !== actualAllowedRoot) {
-        throw new Error('Path source mirror tidak cocok setelah verifikasi realpath.');
-      }
+      const actualRoot = await resolveAllowedSourceRoot(path);
       const info = await updateConnection(actualRoot);
       fileTools.setRoot(actualRoot);
       const p = await pawn.detectPatterns();
@@ -1954,10 +1959,11 @@ async function main() {
   const root = process.env.SAMP_SERVER_ROOT;
   if (root) {
     try {
-      await updateConnection(root, process.env.SAMP_HOST || '127.0.0.1');
-      fileTools.setRoot(root);
+      const actualRoot = await resolveAllowedSourceRoot(root);
+      await updateConnection(actualRoot);
+      fileTools.setRoot(actualRoot);
     } catch (error: any) {
-      console.error(`[SAMP MCP] Gagal menginisialisasi SAMP_SERVER_ROOT "${root}": ${error.message}`);
+      console.error(`[SAMP MCP] SAMP_SERVER_ROOT ditolak: ${error.message}`);
     }
   }
 
