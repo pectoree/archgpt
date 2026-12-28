@@ -252,6 +252,7 @@ async function start() {
   console.log("[Archantum MCP] Menyiapkan gateway...");
   console.log(`[Archantum MCP] Node ${process.version}`);
   console.log(`[Archantum MCP] Port ${PORT}`);
+  console.log(`[Archantum MCP] MCP_API_KEY SHA-256 fingerprint: ${createHash("sha256").update(MCP_API_KEY, "utf8").digest("hex").slice(0, 8)}`);
   const identity = await buildIdentity();
   console.log(`[Archantum MCP] Commit: ${identity.commit}`);
   console.log(`[Archantum MCP] Build hash: ${identity.fileHash}`);
