@@ -1,9 +1,10 @@
 {
-  "id": "source-tree-004",
-  "tool": "file_tree",
+  "id": "source-read-arch-001",
+  "tool": "file_read",
   "args": {
-    "path": "/home/container/artifacts/source/gamemodes",
-    "maxDepth": 2,
-    "maxFiles": 100
+    "path": "/home/container/artifacts/source/gamemodes/arch.pwn",
+    "limit": 280,
+    "maxCharacters": 26000,
+    "lineNumbers": true
   }
 }
