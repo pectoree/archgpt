@@ -1,10 +1,10 @@
 {
-  "id": "textdraw-read-001",
+  "id": "textdraw-click-read-001",
   "tool": "file_read",
   "args": {
-    "path": "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAW.pwn",
+    "path": "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAWCLICK.pwn",
     "limit": 180,
-    "maxCharacters": 18000,
+    "maxCharacters": 14000,
     "lineNumbers": true
   }
 }
