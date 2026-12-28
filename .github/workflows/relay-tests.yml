@@ -1,0 +1,29 @@
+name: Relay Code Checks
+
+on:
+  push:
+    branches:
+      - connect/host
+    paths:
+      - "index.js"
+      - "scripts/**"
+      - ".github/workflows/relay-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "21.7.3"
+      - name: Check JavaScript syntax
+        run: |
+          node --check index.js
+          node --check scripts/mcp-call.mjs
+          node --check scripts/mcp-call.test.mjs
+      - name: Run relay mock tests
+        run: node --test scripts/mcp-call.test.mjs
