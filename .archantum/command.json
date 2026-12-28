@@ -1,10 +1,7 @@
 {
-  "id": "path-relative-live-001",
-  "tool": "file_read",
+  "id": "textdraw-persist-live-001",
+  "tool": "textdraw_list",
   "args": {
-    "path": "gamemodes/arch.pwn",
-    "limit": 8,
-    "maxCharacters": 1600,
-    "lineNumbers": true
+    "project": "hud"
   }
 }
