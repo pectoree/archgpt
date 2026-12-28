@@ -85,8 +85,16 @@ export class PawnManager {
             this.pawnccPath = pccPath;
         }
         catch { }
-        // Parse server.cfg
-        const config = await this.readConfig();
+        // Source mirrors may contain Pawn files only, without a live server.cfg.
+        // Keep source inspection available; live server settings remain optional.
+        let config = '';
+        try {
+            config = await this.readConfig();
+        }
+        catch (error) {
+            if (error?.code !== 'ENOENT')
+                throw error;
+        }
         const portMatch = config.match(/\bport\s+(\d+)/i);
         const passMatch = config.match(/\brcon_password\s+(.+)/i);
         const bindMatch = config.match(/\b(?:bind|blind)\s+([^\s\r\n]+)/i);
