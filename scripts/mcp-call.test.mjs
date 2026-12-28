@@ -152,6 +152,6 @@ test("set_server_root is confined to the synchronized Pawn source mirror", async
   const source = await readFile(new URL("../samp/src/index.ts", import.meta.url), "utf8");
   assert.match(source, /realpath\(requestedRoot\)/);
   assert.match(source, /realpath\(allowedRoot\)/);
-  assert.match(source, /only boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync/);
+  assert.match(source, /hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync/);
   assert.match(source, /arbitrary filesystem roots are blocked/);
 });
