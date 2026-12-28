@@ -1,5 +1,7 @@
 {
-  "id": "source-sync-002",
-  "tool": "rp_github_source_sync",
-  "args": {}
+  "id": "set-root-001",
+  "tool": "set_server_root",
+  "args": {
+    "path": "/home/container/artifacts/source"
+  }
 }
