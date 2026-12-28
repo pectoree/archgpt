@@ -1,5 +1,9 @@
 {
-  "id": "sftp-live-001",
-  "tool": "rp_sftp_status",
-  "args": {}
+  "id": "source-tree-001",
+  "tool": "file_tree",
+  "args": {
+    "path": "gamemodes",
+    "maxDepth": 2,
+    "maxFiles": 80
+  }
 }
