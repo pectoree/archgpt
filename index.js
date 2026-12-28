@@ -2,7 +2,7 @@ import "dotenv/config";
 import { startSupergateway } from "supergateway";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { parseBearer, secretFingerprint } from "./scripts/auth.mjs";
-import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { spawn } from "node:child_process";
@@ -61,7 +61,24 @@ async function buildIdentity() {
     if (typeof buildInfo.commit === "string") packagedCommit = buildInfo.commit;
   } catch {}
   const commit = process.env.GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.COMMIT_SHA || packagedCommit;
-  const inputs = ["index.js", "samp/src/rp-sftp.ts", "samp/dist/index.js"];
+  const inputs = [
+    "index.js",
+    "package.json",
+    "scripts/auth.mjs",
+    "scripts/github-variable.mjs",
+    "samp/package.json",
+  ];
+  try {
+    const runtimeFiles = await readdir(path.join(APP_DIR, "samp", "dist"), { withFileTypes: true });
+    inputs.push(
+      ...runtimeFiles
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
+        .map((entry) => `samp/dist/${entry.name}`)
+        .sort(),
+    );
+  } catch {
+    inputs.push("samp/dist/unavailable");
+  }
   const hashes = [];
   for (const input of inputs) {
     try { hashes.push(`${input}:${await sha256(path.join(APP_DIR, input))}`); }
