@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -139,7 +139,7 @@ export async function syncGithubPawnSource(options: SyncOptions = {}) {
   if (!Array.isArray(treeData.tree)) throw new Error('GitHub tree tidak memiliki daftar file yang valid.');
 
   const files = selectPawnSourceFiles(treeData.tree as GitTreeEntry[]);
-  const staging = path.join(artifactDir, 'source-staging');
+  const staging = path.join(artifactDir, 'source-staging-' + randomUUID());
   const sourceDir = path.join(artifactDir, SOURCE_DIR_NAME);
   await mkdir(artifactDir, { recursive: true });
   await rm(staging, { recursive: true, force: true });
@@ -161,8 +161,10 @@ export async function syncGithubPawnSource(options: SyncOptions = {}) {
       if (!target.startsWith(staging + path.sep)) throw new Error('Path source keluar dari staging: ' + file.path);
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, bytes, { flag: 'wx' });
+      const gitBlobSha = createHash('sha1').update('blob ' + bytes.length + String.fromCharCode(0)).update(bytes).digest('hex');
+      if (gitBlobSha !== file.sha) throw new Error('Git blob SHA tidak cocok: ' + file.path);
       const sha256 = createHash('sha256').update(bytes).digest('hex');
-      manifest.push({ path: file.path, size: bytes.length, sha256 });
+      manifest.push({ path: file.path, size: bytes.length, sha256, gitBlobSha });
     });
 
     const entry = manifest.find((item) => item.path === 'gamemodes/arch.pwn');
