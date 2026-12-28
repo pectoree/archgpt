@@ -1372,6 +1372,15 @@ server.tool(
         result.missingModels.length ? `Font 5 texts without a .dff (run model_scan + model_preview): ${result.missingModels.join(', ')}` : '',
         result.warnings.length ? `Validation:\n${result.warnings.join('\n')}` : 'Validation: no issues.',
       ];
+      if (serve) {
+        const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, '');
+        const pathSecret = process.env.MCP_PATH_SECRET;
+        if (publicOrigin && pathSecret) {
+          lines.push(`Remote editor: ${publicOrigin}/textdraw/${pathSecret}/`);
+        } else {
+          lines.push('Remote editor URL belum tersedia; coba jalankan preview lagi setelah tunnel terhubung.');
+        }
+      }
       return { content: [{ type: "text" as const, text: lines.join('\n') }] };
     } catch (error: any) {
       return { content: [{ type: "text" as const, text: `Error: ${error.message}` }], isError: true };
