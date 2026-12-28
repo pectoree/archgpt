@@ -17,6 +17,9 @@ const LOG_FILE = path.join(APP_DIR, "logs.txt");
 initializeLogFile(LOG_FILE);
 process.env.ARCHANTUM_LOG_FILE = LOG_FILE;
 installConsoleLogCapture(LOG_FILE, "BOT");
+process.on("uncaughtExceptionMonitor", (error, origin) => {
+  appendLog(LOG_FILE, "PROCESS", `${origin}: ${error?.stack || error}`);
+});
 const FILE_TOOLS_ARCH = process.arch === "arm64" ? "arm64" : process.arch === "x64" ? "amd64" : "";
 const BUNDLED_FILE_TOOLS = FILE_TOOLS_ARCH
   ? path.join(APP_DIR, "bin", `mcp-file-tools_linux_${FILE_TOOLS_ARCH}`)
