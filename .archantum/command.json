@@ -1,7 +1,10 @@
 {
-  "id": "textdraw-list-hud-001",
-  "tool": "textdraw_list",
+  "id": "textdraw-preview-hud-001",
+  "tool": "textdraw_preview",
   "args": {
-    "project": "hud"
+    "project": "hud",
+    "serve": false,
+    "inlineAssets": true,
+    "exportPng": true
   }
 }
