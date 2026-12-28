@@ -2,7 +2,7 @@ import "dotenv/config";
 import { startSupergateway } from "supergateway";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { parseBearer, secretFingerprint } from "./scripts/auth.mjs";
-import { chmod, mkdir, readFile, readdir, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { spawn } from "node:child_process";
@@ -390,6 +390,7 @@ async function start() {
   );
   process.env.SAMP_SERVER_ROOT = sourceRoot;
   process.env.TEXTDRAW_PREVIEW_PORT_FILE = path.join(APP_DIR, ".cache", "textdraw-preview-port");
+  await rm(process.env.TEXTDRAW_PREVIEW_PORT_FILE, { force: true });
   console.log(`[Archantum MCP] Pawn source root configured: ${sourceRoot}`);
 
   gateway = await startSupergateway(
