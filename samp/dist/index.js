@@ -3,7 +3,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import * as dotenv from 'dotenv';
-import { readFile } from 'fs/promises';
+import { readFile, realpath } from 'fs/promises';
+import pathModule from 'node:path';
 import { SampClient } from './client.js';
 import { PawnManager } from './scripts.js';
 import { FileToolsBridge } from './filetools.js';
@@ -44,6 +45,21 @@ server.resource("project-info", "samp://project-info", async (uri) => {
             }]
     };
 });
+async function resolveAllowedSourceRoot(requested) {
+    const allowedRoot = pathModule.resolve(process.env.RP_DEPLOY_ARTIFACT_DIR || pathModule.join(process.cwd(), 'artifacts'), 'source');
+    const requestedRoot = pathModule.resolve(requested);
+    if (requestedRoot !== allowedRoot) {
+        throw new Error('set_server_root hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync.');
+    }
+    const [actualRoot, actualAllowedRoot] = await Promise.all([
+        realpath(requestedRoot),
+        realpath(allowedRoot),
+    ]);
+    if (actualRoot !== actualAllowedRoot) {
+        throw new Error('Path source mirror tidak cocok setelah verifikasi realpath.');
+    }
+    return actualRoot;
+}
 async function updateConnection(root, hostOverride, portOverride, passOverride) {
     const detected = await pawn.detectFromRoot(root);
     const host = hostOverride || detected.host || '127.0.0.1';
@@ -78,12 +94,12 @@ async function queryClient(address, fn) {
 }
 // Tool: Set Server Root (THE NEW CORE TOOL)
 server.tool("set_server_root", "Point the MCP server to a SAMP project directory. Automatically detects config and tracks the project.", {
-    path: z.string().describe("Absolute path to the SAMP server root directory"),
-    host: z.string().optional().describe("Override server IP (defaults to bind in server.cfg or 127.0.0.1)")
-}, async ({ path, host }) => {
+    path: z.string().describe("Exact localSourceRoot returned by rp_sftp_source_sync; arbitrary filesystem roots are blocked"),
+}, async ({ path }) => {
     try {
-        const info = await updateConnection(path, host);
-        fileTools.setRoot(path);
+        const actualRoot = await resolveAllowedSourceRoot(path);
+        const info = await updateConnection(actualRoot);
+        fileTools.setRoot(actualRoot);
         const p = await pawn.detectPatterns();
         const rules = await pawn.getFormattedGuidelines();
         return {
@@ -1544,11 +1560,12 @@ async function main() {
     const root = process.env.SAMP_SERVER_ROOT;
     if (root) {
         try {
-            await updateConnection(root, process.env.SAMP_HOST || '127.0.0.1');
-            fileTools.setRoot(root);
+            const actualRoot = await resolveAllowedSourceRoot(root);
+            await updateConnection(actualRoot);
+            fileTools.setRoot(actualRoot);
         }
         catch (error) {
-            console.error(`[SAMP MCP] Gagal menginisialisasi SAMP_SERVER_ROOT "${root}": ${error.message}`);
+            console.error(`[SAMP MCP] SAMP_SERVER_ROOT ditolak: ${error.message}`);
         }
     }
     const transport = new StdioServerTransport();
