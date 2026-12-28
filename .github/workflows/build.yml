@@ -170,19 +170,7 @@ jobs:
           (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host-delta.zip" .)
           unzip -t "$RUNNER_TEMP/archgpt-connect-host-delta.zip"
           expected="$(printf '%s\n' 'build-info.json' 'index.js' 'logs.txt' 'samp/dist/index.js' 'scripts/log-capture.mjs' | sort)"
-          actual="$(unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -v '/
-          test "$actual" = "$expected"
-          if unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -E '(^|/)\.env($|\.)'; then
-            echo "Unexpected environment file in delta ZIP"
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: archgpt-connect-host-delta
-          path: ${{ runner.temp }}/archgpt-connect-host-delta.zip
-          if-no-files-found: error
-          retention-days: 7
- | sort)"
+          actual="$(unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -v -E '^(scripts/|samp/|samp/dist/)$' | sort)"
           test "$actual" = "$expected"
           if unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -E '(^|/)\.env($|\.)'; then
             echo "Unexpected environment file in delta ZIP"
