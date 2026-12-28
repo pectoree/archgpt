@@ -84,7 +84,7 @@ test("relay allowlist contains inspection tools only", () => {
     assert.doesNotThrow(() => assertAllowedTool(tool));
   }
   for (const tool of [
-    "rp_deploy_arch_amx", "compile_and_load_pawn", "compile_pawn", "rcon_command",
+    "rp_sftp_source_sync", "rp_deploy_arch_amx", "compile_and_load_pawn", "compile_pawn", "rcon_command",
     "file_write", "file_edit", "file_convert_encoding", "file_line_endings", "file_bom",
     "rcon_command", "compile_and_load_pawn", "compile_pawn", "player_action", "inject_code",
     "create_deployment", "install_plugin", "install_include", "manage_server",
