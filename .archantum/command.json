@@ -1,5 +1,8 @@
 {
-  "id": "storage-audit-001",
-  "tool": "rp_sftp_status",
-  "args": {}
+  "id": "samp-log-tail-001",
+  "tool": "rp_sftp_log_tail",
+  "args": {
+    "file": "log.txt",
+    "bytes": 12000
+  }
 }
