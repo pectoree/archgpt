@@ -78,14 +78,29 @@ test("duplicate ID is rejected", async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("read, edit and visual asset tools are allowlisted while production deploy stays gated", () => {
-  for (const tool of ["rp_sftp_status", "file_edit", "textdraw_list", "textdraw_update", "textdraw_screenshot", "txd_scan", "txd_save", "model_preview"]) {
+test("relay allowlist contains inspection tools only", () => {
+  for (const tool of ["rp_sftp_status", "rp_sftp_source_sync", "rp_sftp_log_tail", "file_read", "textdraw_list", "textdraw_preview", "textdraw_screenshot", "txd_scan", "txd_open", "txd_texture", "model_scan", "model_preview"]) {
     assert.ok(ALLOWED_TOOLS.has(tool), tool + " should be allowed");
     assert.doesNotThrow(() => assertAllowedTool(tool));
   }
-  for (const tool of ["rp_deploy_arch_amx", "compile_and_load_pawn", "manage_server"]) {
+  for (const tool of [
+    "rp_deploy_arch_amx", "compile_and_load_pawn", "compile_pawn", "rcon_command",
+    "file_write", "file_edit", "file_convert_encoding", "textdraw_create", "textdraw_update",
+    "textdraw_delete", "textdraw_import", "textdraw_export", "txd_import_texture",
+    "txd_export_texture", "txd_save", "manage_server", "player_action", "install_plugin",
+    "install_include", "inject_code", "update_mcp_server", "update_file_tools",
+  ]) {
+    assert.ok(!ALLOWED_TOOLS.has(tool), tool + " must remain blocked");
     assert.throws(() => assertAllowedTool(tool), /tidak diizinkan/);
   }
+});
+
+test("workflow_dispatch choices exactly match the read-only allowlist", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/archantum-relay.yml", import.meta.url), "utf8");
+  const block = workflow.match(/        options:\n([\s\S]*?)\n      args:/)?.[1];
+  assert.ok(block, "workflow_dispatch options block must exist");
+  const choices = [...block.matchAll(/^          - ([a-z0-9_]+)$/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(choices, [...ALLOWED_TOOLS].sort());
 });
 
 test("sensitive args are rejected before they can enter a commit", () => {
