@@ -10,8 +10,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGitHubVariableUpdater } from "./scripts/github-variable.mjs";
+import { appendLog, initializeLogFile, installConsoleLogCapture } from "./scripts/log-capture.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const LOG_FILE = path.join(APP_DIR, "logs.txt");
+initializeLogFile(LOG_FILE);
+process.env.ARCHANTUM_LOG_FILE = LOG_FILE;
+installConsoleLogCapture(LOG_FILE, "BOT");
 const FILE_TOOLS_ARCH = process.arch === "arm64" ? "arm64" : process.arch === "x64" ? "amd64" : "";
 const BUNDLED_FILE_TOOLS = FILE_TOOLS_ARCH
   ? path.join(APP_DIR, "bin", `mcp-file-tools_linux_${FILE_TOOLS_ARCH}`)
@@ -234,7 +239,9 @@ function startTunnelProcess(binary, args, mode) {
     let resolved = false;
     let output = "";
     const onData = (chunk) => {
-      output = (output + chunk.toString()).slice(-12000);
+      const text = chunk.toString();
+      appendLog(LOG_FILE, "CLOUDFLARED", text);
+      output = (output + text).slice(-12000);
       const match = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (match && mode === "quick" && !quickUrlPrinted) {
         quickUrlPrinted = true;
