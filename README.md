@@ -6,7 +6,8 @@ Gateway HTTP untuk menjalankan fork lokal `samp-mcp` melalui Supergateway.
 
 Wajib atur environment variable berikut pada panel hosting:
 
-- `MCP_API_KEY`: token acak minimal 32 karakter.
+- `MCP_API_KEY`: token acak minimal 32 karakter untuk endpoint legacy `/mcp` yang memakai Bearer.
+- `MCP_PATH_SECRET`: secret acak minimal 32 karakter (huruf, angka, `_` atau `-`) untuk endpoint konektor `/mcp/<secret>`; jangan bagikan URL lengkapnya.
 - `PORT` atau `SERVER_PORT`: port yang disediakan hosting (umumnya otomatis).
 - `SAMP_SERVER_ROOT`: path absolut folder server SA-MP (opsional; dapat diatur melalui tool `set_server_root`).
 - `CHROMIUM_PATH`: path Chromium/Chrome sistem jika hosting sudah menyediakan browser sendiri (opsional).
@@ -30,10 +31,11 @@ Folder `samp/dist` di-commit bersama source. Startup panel menjalankan `node ind
 
 ## Endpoint
 
-- MCP: `/mcp`
-- Health: `/health`
+- MCP connector (ChatGPT `No Authentication`): `/mcp/<MCP_PATH_SECRET>`. Secret acak pada path menjadi kredensial endpoint; tidak membutuhkan header `Authorization`.
+- MCP legacy: `/mcp`, tetap membutuhkan `Authorization: Bearer <MCP_API_KEY>`.
+- Health: `/health`.
 
-Autentikasi gateway menggunakan Bearer token atau header `X-API-Key`.
+Jangan gunakan `/mcp` polos pada konektor ChatGPT. Simpan URL `/mcp/<MCP_PATH_SECRET>` secara privat dan rotasi `MCP_PATH_SECRET` jika URL pernah dibagikan. `MCP_API_KEY` tetap wajib untuk kompatibilitas endpoint legacy dan tidak boleh ditaruh di URL.
 
 ## TextDraw
 
