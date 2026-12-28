@@ -1556,8 +1556,11 @@ server.tool(
       }
       ensureRoot();
       const started = await textdraw.startPreviewServer(project || 'default', port);
+      const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\\/$/, '');
+      const pathSecret = process.env.MCP_PATH_SECRET;
+      const remoteUrl = publicOrigin && pathSecret ? `${publicOrigin}/textdraw/${pathSecret}/` : null;
       return {
-        content: [{ type: "text" as const, text: `Textdraw preview server running:\n  URL: ${started.url}\n  Page: ${started.htmlPath}\nOpen the URL in a browser: drag textdraws on the screen, then press save to write them back into the project file.` }]
+        content: [{ type: "text" as const, text: `TextDraw editor ready:\n  Remote URL: ${remoteUrl || 'not available yet; retry after tunnel connects'}\n  Local URL: ${started.url}\n  Page: ${started.htmlPath}\nDrag TextDraws in the browser, then press Save. Changes are saved to the isolated TextDraw project JSON, not production Pawn source.` }]
       };
     } catch (error: any) {
       return { content: [{ type: "text" as const, text: `Error: ${error.message}` }], isError: true };
