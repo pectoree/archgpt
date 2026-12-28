@@ -1,4 +1,5 @@
 import { readFile, mkdir, writeFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -104,6 +105,7 @@ export async function callMcpTool({ endpoint, apiKey, tool, args = {}, timeoutMs
   return called.parsed.result;
 }
 export async function writeResult({ outputDir, id, tool, args, result, error, secrets = [], executedAt = new Date().toISOString() }) {
+  const apiKeyFingerprint = arguments[0]?.apiKeyFingerprint || "unavailable";
   assertValidId(id);
   await mkdir(outputDir, { recursive: true });
   const textParts = [];
@@ -119,7 +121,8 @@ export async function writeResult({ outputDir, id, tool, args, result, error, se
   const status = error ? "ERROR" : result?.isError ? "TOOL ERROR" : "SUCCESS";
   const output = [
     "# Archantum MCP Relay Result", "",
-    "- ID: " + id, "- Status: " + status, "- Tool: " + tool, "- Executed at: " + executedAt, "",
+    "- ID: " + id, "- Status: " + status, "- Tool: " + tool, "- Executed at: " + executedAt,
+    "- MCP_API_KEY SHA-256 fingerprint (first 8 hex): " + apiKeyFingerprint, "",
     "## Arguments (secrets redacted)", "", "~~~json",
     JSON.stringify(sanitizeValue(args, secrets), null, 2), "~~~", "",
     "## Tool output", "",
@@ -146,6 +149,10 @@ async function main() {
   assertSafeArgs(command.args);
   const outputDir = path.join(options.output || ".archantum/results", command.id);
   const secrets = [process.env.MCP_API_KEY, process.env.MCP_PATH_SECRET, process.env.MCP_ENDPOINT];
+  const apiKeyFingerprint = process.env.MCP_API_KEY
+    ? createHash("sha256").update(process.env.MCP_API_KEY, "utf8").digest("hex").slice(0, 8)
+    : "missing";
+  process.stdout.write("MCP_API_KEY SHA-256 fingerprint (first 8 hex): " + apiKeyFingerprint + "\\n");
   let result, error;
   try {
     const base = process.env.MCP_ENDPOINT;
@@ -156,7 +163,7 @@ async function main() {
     const endpoint = new URL("/mcp/" + encodeURIComponent(secret), origin.origin).href;
     result = await callMcpTool({ endpoint, apiKey: process.env.MCP_API_KEY, tool: command.tool, args: command.args, timeoutMs: Number(process.env.MCP_CALL_TIMEOUT_MS || 120000) });
   } catch (caught) { error = caught instanceof Error ? caught.message : String(caught); }
-  const written = await writeResult({ outputDir, id: command.id, tool: command.tool, args: command.args, result, error, secrets });
+  const written = await writeResult({ outputDir, id: command.id, tool: command.tool, args: command.args, result, error, secrets, apiKeyFingerprint });
   process.stdout.write("Relay result written: " + command.id + " (" + written.status + ")\n");
   if (written.screenshot) process.stdout.write("PNG screenshot written.\n");
 }
