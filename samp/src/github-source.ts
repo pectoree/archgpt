@@ -40,7 +40,7 @@ function safeRef(ref: string): boolean {
     !ref.includes('\\') && /^[A-Za-z0-9._/-]+$/.test(ref);
 }
 
-export function selectPawnSourceFiles(tree: GitTreeEntry[]): SourceFile[] {
+function selectPawnSourceFiles(tree: GitTreeEntry[]): SourceFile[] {
   const selected = tree
     .filter((entry) => {
       if (entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) return false;
@@ -101,7 +101,7 @@ async function runPool<T>(
   if (failed?.status === 'rejected') throw failed.reason;
 }
 
-export async function syncGithubPawnSource(options: SyncOptions = {}) {
+async function syncGithubPawnSource(options: SyncOptions = {}) {
   const repository = options.repository ?? process.env.GITHUB_SOURCE_REPO?.trim() ?? 'pectoree/archantum';
   const ref = options.ref ?? process.env.GITHUB_SOURCE_REF?.trim() ?? 'main';
   const artifactDir = path.resolve(
@@ -214,14 +214,14 @@ export async function syncGithubPawnSource(options: SyncOptions = {}) {
   }
 }
 
-export function registerGithubSourceTools(server: McpServer): void {
+export function registerGithubSourceTools(server: McpServer, syncOptions: SyncOptions = {}): void {
   server.tool(
     'rp_github_source_sync',
     'Read-only mirror of .pwn/.inc files from the configured Archantum GitHub repository/ref into the Bot workspace. Pins one commit, verifies every blob size, limits files/bytes, and never writes to production hosting.',
     {},
     async () => {
       try {
-        const result = await syncGithubPawnSource();
+        const result = await syncGithubPawnSource(syncOptions);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (error) {
         return {
