@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { startSupergateway } from "supergateway";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { parseBearer, secretFingerprint } from "./scripts/auth.mjs";
 import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { spawn } from "node:child_process";
@@ -128,26 +129,23 @@ function startPublicProxy() {
         return;
       }
       const relayAuth = req.headers.authorization || "";
-      const relayMatch = /^Bearer\s+(\S+)\s*$/i.exec(relayAuth);
-      const receivedKey = relayMatch?.[1] || "";
-      const receivedFingerprint = receivedKey
-        ? createHash("sha256").update(receivedKey, "utf8").digest("hex").slice(0, 8)
-        : "unavailable";
-      const expectedFingerprint = createHash("sha256").update(MCP_API_KEY, "utf8").digest("hex").slice(0, 8);
+      const bearer = parseBearer(relayAuth);
+      const receivedFingerprint = secretFingerprint(bearer.token);
+      const expectedFingerprint = secretFingerprint(MCP_API_KEY);
 
-      if (!relayAuth) {
+      if (bearer.status === "missing") {
         console.warn("[Archantum MCP] Auth rejected: gate=bearer-missing endpoint=secret-path authorization=absent receivedFingerprint=unavailable.");
         res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
         res.end(JSON.stringify({ error: "Unauthorized" }));
         return;
       }
-      if (!relayMatch) {
+      if (bearer.status === "format") {
         console.warn("[Archantum MCP] Auth rejected: gate=bearer-format endpoint=secret-path authorization=present receivedFingerprint=unavailable.");
         res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
         res.end(JSON.stringify({ error: "Unauthorized" }));
         return;
       }
-      if (!safeEqual(receivedKey, MCP_API_KEY)) {
+      if (!safeEqual(bearer.token, MCP_API_KEY)) {
         console.warn(`[Archantum MCP] Auth rejected: gate=bearer-mismatch endpoint=secret-path authorization=present expectedFingerprint=${expectedFingerprint} receivedFingerprint=${receivedFingerprint}.`);
         res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
         res.end(JSON.stringify({ error: "Unauthorized" }));
