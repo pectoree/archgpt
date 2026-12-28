@@ -1,9 +1,9 @@
 {
-  "id": "source-tree-002",
+  "id": "source-tree-003",
   "tool": "file_tree",
   "args": {
     "path": "gamemodes",
     "maxDepth": 2,
-    "maxFiles": 80
+    "maxFiles": 100
   }
 }
