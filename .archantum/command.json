@@ -1,11 +1,10 @@
 {
-  "id": "source-read-arch-002",
+  "id": "source-read-define-001",
   "tool": "file_read",
   "args": {
-    "path": "/home/container/artifacts/source/gamemodes/arch.pwn",
-    "offset": 1120,
-    "limit": 190,
-    "maxCharacters": 24000,
+    "path": "/home/container/artifacts/source/gamemodes/DEFINE.pwn",
+    "limit": 220,
+    "maxCharacters": 22000,
     "lineNumbers": true
   }
 }
