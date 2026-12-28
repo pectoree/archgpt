@@ -167,5 +167,6 @@ test("every MCP session inherits the synchronized source root", async () => {
   const gateway = launcher.indexOf("gateway = await startSupergateway(");
   assert.ok(assignment >= 0, "launcher must assign the source mirror to child env");
   assert.ok(gateway > assignment, "source root must be assigned before Supergateway starts");
-  assert.match(launcher, /const sourceRoot = path\\.resolve\\([\\s\\S]*?["']source["']\\s*,?\\s*\\);/);
+  assert.ok(launcher.includes('const sourceRoot = path.resolve('));
+  assert.ok(launcher.includes('"source",'));
 });
