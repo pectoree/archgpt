@@ -27,3 +27,12 @@ jobs:
           node --check scripts/mcp-call.test.mjs
       - name: Run relay mock tests
         run: node --test scripts/mcp-call.test.mjs
+      - name: Package source ZIP
+        run: git archive --format=zip --output=archgpt-connect-host.zip HEAD
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: archgpt-connect-host
+          path: archgpt-connect-host.zip
+          if-no-files-found: error
+          retention-days: 7
