@@ -1,9 +1,5 @@
 {
-  "id": "sftp-status-001",
+  "id": "sftp-status-002",
   "tool": "rp_sftp_status",
   "args": {}
 }
-
-
-
-
