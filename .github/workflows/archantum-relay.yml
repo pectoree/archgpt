@@ -110,29 +110,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .archantum
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            node --input-type=module <<'NODE'
-            import { writeFile } from "node:fs/promises";
-            const args = JSON.parse(process.env.DISPATCH_ARGS || "{}");
-            if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("args input harus berupa JSON object.");
-            const command = { id: "manual-" + process.env.RUN_ID + "-" + process.env.RUN_ATTEMPT, tool: process.env.DISPATCH_TOOL, args };
-            await writeFile(".archantum/command.json", JSON.stringify(command, null, 2) + "\n");
-            NODE
-          else
-            test -f .archantum/command.json || { echo "File .archantum/command.json tidak ditemukan."; exit 1; }
-          fi
           node --input-type=module <<'NODE'
-          import { readFile } from "node:fs/promises";
+          import { readFile, writeFile } from "node:fs/promises";
           import { existsSync } from "node:fs";
           import { execFileSync } from "node:child_process";
           import { assertAllowedTool, assertValidId, assertSafeArgs } from "./scripts/mcp-call.mjs";
+          if (process.env.EVENT_NAME === "workflow_dispatch") {
+            const args = JSON.parse(process.env.DISPATCH_ARGS || "{}");
+            if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("args input harus berupa JSON object.");
+            const command = { id: "manual-" + process.env.RUN_ID + "-" + process.env.RUN_ATTEMPT, tool: process.env.DISPATCH_TOOL, args };
+            await writeFile(".archantum/command.json", JSON.stringify(command, null, 2) + "\\n");
+          } else if (!existsSync(".archantum/command.json")) {
+            throw new Error("File .archantum/command.json tidak ditemukan.");
+          }
           const command = JSON.parse(await readFile(".archantum/command.json", "utf8"));
           assertValidId(command.id);
           assertAllowedTool(command.tool);
           assertSafeArgs(command.args);
           const dir = ".archantum/results/" + command.id;
           if (existsSync(dir)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
-          const history = execFileSync("git", ["log", "--format=%s"], { encoding: "utf8" }).split("\n");
+          const history = execFileSync("git", ["log", "--format=%s"], { encoding: "utf8" }).split("\\n");
           if (history.includes("relay: " + command.id) || history.includes("relay-started: " + command.id)) throw new Error("ID sudah pernah dieksekusi: " + command.id);
           NODE
 
