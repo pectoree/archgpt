@@ -127,15 +127,31 @@ function startPublicProxy() {
         res.end("Not Found");
         return;
       }
-      const relayAuth = req.headers.authorization;
-      if (relayAuth) {
-        const relayMatch = /^Bearer\\s+(.+)$/i.exec(relayAuth);
-        if (!relayMatch || !safeEqual(relayMatch[1], MCP_API_KEY)) {
-          console.warn("[Archantum MCP] Auth rejected: Bearer gate on secret-path endpoint.");
-          res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
-          res.end(JSON.stringify({ error: "Unauthorized" }));
-          return;
-        }
+      const relayAuth = req.headers.authorization || "";
+      const relayMatch = /^Bearer\s+(\S+)\s*$/i.exec(relayAuth);
+      const receivedKey = relayMatch?.[1] || "";
+      const receivedFingerprint = receivedKey
+        ? createHash("sha256").update(receivedKey, "utf8").digest("hex").slice(0, 8)
+        : "unavailable";
+      const expectedFingerprint = createHash("sha256").update(MCP_API_KEY, "utf8").digest("hex").slice(0, 8);
+
+      if (!relayAuth) {
+        console.warn("[Archantum MCP] Auth rejected: gate=bearer-missing endpoint=secret-path authorization=absent receivedFingerprint=unavailable.");
+        res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      if (!relayMatch) {
+        console.warn("[Archantum MCP] Auth rejected: gate=bearer-format endpoint=secret-path authorization=present receivedFingerprint=unavailable.");
+        res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      if (!safeEqual(receivedKey, MCP_API_KEY)) {
+        console.warn(`[Archantum MCP] Auth rejected: gate=bearer-mismatch endpoint=secret-path authorization=present expectedFingerprint=${expectedFingerprint} receivedFingerprint=${receivedFingerprint}.`);
+        res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
       }
       req.url = MCP_PATH + url.search;
       proxyToGateway(req, res);
