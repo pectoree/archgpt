@@ -4,12 +4,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const ALLOWED_TOOLS = new Set([
+  // Read-only inspection and source mirroring. No production writes or server mutations.
   "rp_sftp_status", "rp_sftp_source_sync", "rp_sftp_log_tail", "set_server_root",
   "get_status", "get_players", "get_rules", "get_server_diagnostics",
   "file_read", "file_read_many", "file_grep", "file_search", "file_tree", "file_list",
   "textdraw_list", "textdraw_preview", "textdraw_screenshot",
-  "file_edit", "textdraw_create", "textdraw_update", "textdraw_delete", "textdraw_import",
-  "textdraw_export", "txd_scan", "txd_open", "txd_import_texture", "txd_texture", "txd_export_texture", "txd_save", "model_scan", "model_preview",
+  "txd_scan", "txd_open", "txd_texture", "model_scan", "model_preview",
 ]);
 
 const SECRET_KEY = /(pass(word)?|token|secret|api.?key|credential|authorization|private.?key)/i;
