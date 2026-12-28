@@ -95,7 +95,8 @@ jobs:
             cat "$RUNNER_TEMP/gateway.log"
             exit 1
           fi
-          grep -F "Tool server: samp-mcp@1.0.13" "$RUNNER_TEMP/gateway.log"
+          expected_tool_version="$(node -p 'JSON.parse(require("node:fs").readFileSync("samp/package.json","utf8")).version')"
+          grep -F "Tool server: samp-mcp@$expected_tool_version" "$RUNNER_TEMP/gateway.log"
           grep -F "Tool server source: local samp/dist (verified)" "$RUNNER_TEMP/gateway.log"
           grep -E "Tool server entrypoint SHA-256: [a-f0-9]{64}" "$RUNNER_TEMP/gateway.log"
           if grep -F "$MCP_API_KEY" "$RUNNER_TEMP/gateway.log"; then
