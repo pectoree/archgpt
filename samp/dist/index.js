@@ -15,15 +15,17 @@ import { pathToFileURL } from 'node:url';
 import chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
 import { registerRpSftpTools } from './rp-sftp.js';
+import { registerGithubSourceTools } from './github-source.js';
 // dotenv quiet mode keeps JSON-RPC on stdout clean
 process.env.DOTENV_CONFIG_QUIET = 'true';
 dotenv.config({ quiet: true });
-const APP_VERSION = "1.0.13";
+const APP_VERSION = "1.0.14";
 const server = new McpServer({
     name: "samp-mcp-server",
     version: APP_VERSION
 });
 registerRpSftpTools(server);
+registerGithubSourceTools(server);
 let client = null;
 const pawn = new PawnManager();
 const fileTools = new FileToolsBridge();
@@ -49,7 +51,7 @@ async function resolveAllowedSourceRoot(requested) {
     const allowedRoot = pathModule.resolve(process.env.RP_DEPLOY_ARTIFACT_DIR || pathModule.join(process.cwd(), 'artifacts'), 'source');
     const requestedRoot = pathModule.resolve(requested);
     if (requestedRoot !== allowedRoot) {
-        throw new Error('set_server_root hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync.');
+        throw new Error('set_server_root hanya boleh menunjuk ke mirror Pawn hasil source sync yang diizinkan.');
     }
     const [actualRoot, actualAllowedRoot] = await Promise.all([
         realpath(requestedRoot),
@@ -94,7 +96,7 @@ async function queryClient(address, fn) {
 }
 // Tool: Set Server Root (THE NEW CORE TOOL)
 server.tool("set_server_root", "Point the MCP server to a SAMP project directory. Automatically detects config and tracks the project.", {
-    path: z.string().describe("Exact localSourceRoot returned by rp_sftp_source_sync; arbitrary filesystem roots are blocked"),
+    path: z.string().describe("Exact localSourceRoot returned by rp_github_source_sync; arbitrary filesystem roots are blocked"),
 }, async ({ path }) => {
     try {
         const actualRoot = await resolveAllowedSourceRoot(path);
