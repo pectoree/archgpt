@@ -1,10 +1,10 @@
 {
-  "id": "textdraw-click-read-001",
-  "tool": "file_read",
+  "id": "source-file-index-001",
+  "tool": "file_search",
   "args": {
-    "path": "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAWCLICK.pwn",
-    "limit": 180,
-    "maxCharacters": 14000,
-    "lineNumbers": true
+    "path": "/home/container/artifacts/source/gamemodes",
+    "pattern": "**/*.pwn",
+    "maxResults": 250,
+    "sortBy": "name"
   }
 }
