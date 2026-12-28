@@ -21,7 +21,7 @@ The relay allowlist and manual-dispatch choices contain non-production inspectio
 - Server status, player/rule queries, and diagnostics.
 - File read/search/tree/list, confined to the synchronized Pawn source mirror only.
 - TextDraw list/preview/screenshot.
-- TXD scan/open/texture inspection and model scan/preview.
+- TXD scan/open and model scan/preview. TXD editing and preview-server startup are blocked.
 
 The source-root selector rejects arbitrary filesystem paths and host overrides. Arbitrary network targets, production deployment, RCON, compile-and-load/restart, arbitrary file writes, server management, TextDraw mutation, TXD import/save/export, and plugin/include installation are blocked at the relay boundary. TextDraw/TXD/model previews may create local cache or preview files, but do not write to the remote server.
 
