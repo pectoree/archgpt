@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ALLOWED_TOOLS, assertAllowedTool, assertSafeArgs, assertUniqueId, callMcpTool, writeResult } from "./mcp-call.mjs";
+import { createHash } from "node:crypto";
 
 const PNG = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
 const KEY = "mock-api-key-never-log";
@@ -46,8 +47,11 @@ test("valid rp_sftp_status returns text and writes result.md", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "relay-valid-"));
   try {
     const result = await callMcpTool({ endpoint: mock.endpoint, apiKey: KEY, tool: "rp_sftp_status", args: {} });
-    await writeResult({ outputDir: path.join(root, "one"), id: "one", tool: "rp_sftp_status", args: {}, result });
+    const fingerprint = createHash("sha256").update(KEY, "utf8").digest("hex").slice(0, 8);
+    await writeResult({ outputDir: path.join(root, "one"), id: "one", tool: "rp_sftp_status", args: {}, result, apiKeyFingerprint: fingerprint });
     const md = await readFile(path.join(root, "one", "result.md"), "utf8");
+    assert.match(md, new RegExp("MCP_API_KEY SHA-256 fingerprint.*" + fingerprint));
+    assert.ok(!md.includes(KEY));
     assert.match(md, /connected: true/);
     assert.match(md, /rp_sftp_status/);
   } finally { mock.server.close(); await rm(root, { recursive: true, force: true }); }
