@@ -4,8 +4,8 @@ on:
   push:
     branches:
       - connect/host
-    paths-ignore:
-      - ".archantum/results/**"
+    paths:
+      - ".archantum/command.json"
   workflow_dispatch:
     inputs:
       tool:
@@ -59,7 +59,7 @@ concurrency:
 
 jobs:
   relay:
-    if: github.ref == 'refs/heads/connect/host' && github.repository == 'pectoree/archgpt' && (github.event_name == 'workflow_dispatch' || contains(toJson(github.event.commits), '.archantum/command.json'))
+    if: github.ref == 'refs/heads/connect/host' && github.repository == 'pectoree/archgpt' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
