@@ -1,10 +1,16 @@
 {
-  "id": "source-read-define-001",
-  "tool": "file_read",
+  "id": "source-secret-scan-001",
+  "tool": "file_grep",
   "args": {
-    "path": "/home/container/artifacts/source/gamemodes/DEFINE.pwn",
-    "limit": 220,
-    "maxCharacters": 22000,
-    "lineNumbers": true
+    "patterns": [
+      "(?i)(password|passwd|api[_-]?key|access[_-]?token|client[_-]?secret|rcon_password)",
+      "(?i)MYSQL_(HOST|USER|PASSWORD|DATABASE)"
+    ],
+    "paths": [
+      "/home/container/artifacts/source"
+    ],
+    "outputMode": "count",
+    "maxMatches": 5000,
+    "caseSensitive": false
   }
 }
