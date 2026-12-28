@@ -47,7 +47,12 @@ async function sha256(file) {
 }
 
 async function buildIdentity() {
-  const commit = process.env.GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.COMMIT_SHA || "";
+  let packagedCommit = "";
+  try {
+    const buildInfo = JSON.parse(await readFile(path.join(APP_DIR, "build-info.json"), "utf8"));
+    if (typeof buildInfo.commit === "string") packagedCommit = buildInfo.commit;
+  } catch {}
+  const commit = process.env.GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.COMMIT_SHA || packagedCommit;
   const inputs = ["index.js", "samp/src/rp-sftp.ts", "samp/dist/index.js"];
   const hashes = [];
   for (const input of inputs) {
