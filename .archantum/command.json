@@ -1,9 +1,7 @@
 {
-  "id": "textdraw-import-hud-001",
-  "tool": "textdraw_import",
+  "id": "textdraw-list-hud-001",
+  "tool": "textdraw_list",
   "args": {
-    "project": "hud",
-    "path": "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAW.pwn",
-    "mode": "replace"
+    "project": "hud"
   }
 }
