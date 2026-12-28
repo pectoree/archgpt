@@ -85,10 +85,13 @@ test("relay allowlist contains inspection tools only", () => {
   }
   for (const tool of [
     "rp_deploy_arch_amx", "compile_and_load_pawn", "compile_pawn", "rcon_command",
-    "file_write", "file_edit", "file_convert_encoding", "textdraw_create", "textdraw_update",
-    "textdraw_delete", "textdraw_import", "textdraw_export", "txd_import_texture",
-    "txd_export_texture", "txd_texture", "txd_save", "manage_server", "player_action", "install_plugin",
-    "install_include", "inject_code", "update_mcp_server", "update_file_tools",
+    "file_write", "file_edit", "file_convert_encoding", "file_line_endings", "file_bom",
+    "rcon_command", "compile_and_load_pawn", "compile_pawn", "player_action", "inject_code",
+    "create_deployment", "install_plugin", "install_include", "manage_server",
+    "update_mcp_server", "update_file_tools", "setup_ai_environment", "study_project",
+    "generate_docs", "design_feature", "textdraw_create", "textdraw_update", "textdraw_delete",
+    "textdraw_import", "textdraw_export", "textdraw_preview_server", "txd_import_texture",
+    "txd_export_texture", "txd_texture", "txd_save", "model_export",
   ]) {
     assert.ok(!ALLOWED_TOOLS.has(tool), tool + " must remain blocked");
     assert.throws(() => assertAllowedTool(tool), /tidak diizinkan/);
