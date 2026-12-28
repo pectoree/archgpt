@@ -1037,6 +1037,16 @@ server.tool("textdraw_preview", "Render every textdraw of a project on a web pag
             result.missingModels.length ? `Font 5 texts without a .dff (run model_scan + model_preview): ${result.missingModels.join(', ')}` : '',
             result.warnings.length ? `Validation:\n${result.warnings.join('\n')}` : 'Validation: no issues.',
         ];
+        if (serve) {
+            const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, '');
+            const pathSecret = process.env.MCP_PATH_SECRET;
+            if (publicOrigin && pathSecret) {
+                lines.push(`Remote editor: ${publicOrigin}/textdraw/${pathSecret}/`);
+            }
+            else {
+                lines.push('Remote editor URL belum tersedia; coba jalankan preview lagi setelah tunnel terhubung.');
+            }
+        }
         return { content: [{ type: "text", text: lines.join('\n') }] };
     }
     catch (error) {
@@ -1200,8 +1210,11 @@ server.tool("textdraw_preview_server", "Start/stop/status of the live textdraw p
         }
         ensureRoot();
         const started = await textdraw.startPreviewServer(project || 'default', port);
+        const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, '');
+        const pathSecret = process.env.MCP_PATH_SECRET;
+        const remoteUrl = publicOrigin && pathSecret ? `${publicOrigin}/textdraw/${pathSecret}/` : null;
         return {
-            content: [{ type: "text", text: `Textdraw preview server running:\n  URL: ${started.url}\n  Page: ${started.htmlPath}\nOpen the URL in a browser: drag textdraws on the screen, then press save to write them back into the project file.` }]
+            content: [{ type: "text", text: `TextDraw editor ready:\n  Remote URL: ${remoteUrl || 'not available yet; retry after tunnel connects'}\n  Local URL: ${started.url}\n  Page: ${started.htmlPath}\nDrag TextDraws in the browser, then press Save. Changes are saved to the isolated TextDraw project JSON, not production Pawn source.` }]
         };
     }
     catch (error) {

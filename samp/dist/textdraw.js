@@ -924,6 +924,11 @@ export class TextdrawManager {
         this.previewServer = server;
         this.previewServerPort = chosenPort;
         await this.buildPreview(projectName, { exportPng: true, inlineAssets: false, maxTextureSize: 256 });
+        const portFile = process.env.TEXTDRAW_PREVIEW_PORT_FILE;
+        if (portFile) {
+            await fs.mkdir(path.dirname(portFile), { recursive: true });
+            await fs.writeFile(portFile, String(chosenPort) + '\n', 'utf8');
+        }
         return {
             url: `http://127.0.0.1:${chosenPort}/`,
             port: chosenPort,
@@ -938,6 +943,12 @@ export class TextdrawManager {
         this.previewServer = null;
         this.previewServerPort = 0;
         await new Promise((resolve) => server.close(() => resolve()));
+        const portFile = process.env.TEXTDRAW_PREVIEW_PORT_FILE;
+        if (portFile) {
+            const currentPort = Number((await fs.readFile(portFile, 'utf8').catch(() => '')).trim());
+            if (currentPort === port)
+                await fs.rm(portFile, { force: true });
+        }
         return `Textdraw preview server stopped (was on http://127.0.0.1:${port}/).`;
     }
     previewServerStatus() {
