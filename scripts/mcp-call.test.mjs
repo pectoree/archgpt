@@ -78,8 +78,8 @@ test("duplicate ID is rejected", async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("relay allowlist contains inspection tools only", () => {
-  for (const tool of ["rp_sftp_status", "rp_sftp_log_tail", "rp_github_source_sync", "file_read", "textdraw_list", "textdraw_preview", "textdraw_screenshot", "txd_scan", "txd_open", "model_scan", "model_preview"]) {
+test("relay allowlist contains inspection and isolated TextDraw import tools only", () => {
+  for (const tool of ["rp_sftp_status", "rp_sftp_log_tail", "rp_github_source_sync", "file_read", "textdraw_list", "textdraw_import", "textdraw_preview", "textdraw_screenshot", "txd_scan", "txd_open", "model_scan", "model_preview"]) {
     assert.ok(ALLOWED_TOOLS.has(tool), tool + " should be allowed");
     assert.doesNotThrow(() => assertAllowedTool(tool));
   }
@@ -90,7 +90,7 @@ test("relay allowlist contains inspection tools only", () => {
     "create_deployment", "install_plugin", "install_include", "manage_server",
     "update_mcp_server", "update_file_tools", "setup_ai_environment", "study_project",
     "generate_docs", "design_feature", "textdraw_create", "textdraw_update", "textdraw_delete",
-    "textdraw_import", "textdraw_export", "textdraw_preview_server", "txd_import_texture",
+    "textdraw_export", "textdraw_preview_server", "txd_import_texture",
     "txd_export_texture", "txd_texture", "txd_save", "model_export",
   ]) {
     assert.ok(!ALLOWED_TOOLS.has(tool), tool + " must remain blocked");
@@ -98,7 +98,7 @@ test("relay allowlist contains inspection tools only", () => {
   }
 });
 
-test("workflow_dispatch choices exactly match the read-only allowlist", async () => {
+test("workflow_dispatch choices exactly match the restricted relay allowlist", async () => {
   const workflow = await readFile(new URL("../.github/workflows/archantum-relay.yml", import.meta.url), "utf8");
   const block = workflow.match(/        options:\n([\s\S]*?)\n      args:/)?.[1];
   assert.ok(block, "workflow_dispatch options block must exist");
@@ -181,4 +181,14 @@ test("launcher selects the bundled file-tools binary for Linux x64 or arm64", as
   assert.match(workflow, /mcp-file-tools_linux_amd64/);
   assert.match(workflow, /mcp-file-tools_linux_arm64/);
   assert.match(workflow, /sha256sum --check/);
+});
+
+test("file tools and TextDraw import normalize paths inside the source mirror", async () => {
+  const source = await readFile(new URL("../samp/src/index.ts", import.meta.url), "utf8");
+  assert.match(source, /function resolveMirrorPath\(/);
+  assert.match(source, /pathModule\.isAbsolute\(requested\) \? requested : pathModule\.join\(root, requested\)/);
+  assert.match(source, /Path \\$\{field\\} berada di luar source mirror yang diizinkan/);
+  assert.match(source, /function normalizeMirrorFileArgs\(/);
+  assert.match(source, /normalized\.paths = normalized\.paths\.map\(/);
+  assert.match(source, /textdraw\.importFromScript\(project \|\| 'default', sourcePath/);
 });
