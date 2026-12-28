@@ -179,7 +179,8 @@ test("launcher selects the bundled file-tools binary for Linux x64 or arm64", as
   assert.match(launcher, /existsSync\(BUNDLED_FILE_TOOLS\)/);
   assert.match(launcher, /process\.env\.SAMP_MCP_FILE_TOOLS_COMMAND = BUNDLED_FILE_TOOLS/);
   assert.match(workflow, /name: Package hosting delta ZIP/);
-  assert.match(workflow, /cp index\.js logs\.txt/);
+  assert.match(workflow, /cp index\.js "\$stage\//);
+  assert.match(workflow, /git show HEAD:logs\.txt/);
   assert.match(workflow, /scripts\/log-capture\.mjs/);
   assert.match(workflow, /samp\/dist\/index\.js/);
 });
