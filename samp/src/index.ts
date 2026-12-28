@@ -1971,6 +1971,17 @@ server.tool(
 );
 
 async function main() {
+  const logFile = process.env.ARCHANTUM_LOG_FILE;
+  if (logFile) {
+    try {
+      const loggerPath = pathModule.join(pathModule.dirname(logFile), "scripts", "log-capture.mjs");
+      const { installConsoleLogCapture } = await import(pathToFileURL(loggerPath).href);
+      installConsoleLogCapture(logFile, "SAMP MCP");
+    } catch {
+      console.error("[SAMP MCP] Console file logging could not be initialized.");
+    }
+  }
+
   // Try immediate init if env is present
   const root = process.env.SAMP_SERVER_ROOT;
   if (root) {
