@@ -1,16 +1,10 @@
 {
-  "id": "textdraw-source-audit-001",
-  "tool": "file_grep",
+  "id": "textdraw-read-001",
+  "tool": "file_read",
   "args": {
-    "pattern": "(?i)(Create(Player)?TextDraw|TextDraw(Create|Set|Color|Font|LetterSize|TextSize|Alignment|UseBox)|PlayerTextDraw)",
-    "paths": [
-      "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAW.pwn",
-      "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAWCLICK.pwn"
-    ],
-    "outputMode": "content",
-    "maxMatches": 250,
-    "contextBefore": 0,
-    "contextAfter": 0,
-    "caseSensitive": false
+    "path": "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAW.pwn",
+    "limit": 180,
+    "maxCharacters": 18000,
+    "lineNumbers": true
   }
 }
