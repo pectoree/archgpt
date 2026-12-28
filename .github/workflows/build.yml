@@ -109,7 +109,7 @@ jobs:
           cat "$RUNNER_TEMP/health.json"
           mkdir -p .cache
           printf '39874\n' > .cache/textdraw-preview-port
-          node -e 'require("node:http").createServer((req,res)=>{if(req.method==="GET"){res.writeHead(200,{"content-type":"text/html"});res.end("<html><script>fetch('/api/textdraws')</script></html>")}else{res.writeHead(200,{"content-type":"text/plain"});res.end("saved")}}).listen(39874,"127.0.0.1")' &
+          node -e 'require("node:http").createServer((req,res)=>{if(req.method==="GET"){res.writeHead(200,{"content-type":"text/html"});res.end("<html><script>fetch(\"/api/textdraws\")</script></html>")}else{res.writeHead(200,{"content-type":"text/plain"});res.end("saved")}}).listen(39874,"127.0.0.1")' &
           preview_pid=$!
           preview_ready=0
           for attempt in $(seq 1 10); do
