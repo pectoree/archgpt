@@ -1,0 +1,3 @@
+Archantum Bot console log
+This file is generated automatically when index.js starts.
+Sensitive values are redacted. Copy this file when sharing console diagnostics.
