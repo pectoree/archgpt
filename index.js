@@ -123,7 +123,9 @@ function startPublicProxy() {
     if (url.pathname.startsWith(MCP_PATH + "/")) {
       const supplied = url.pathname.slice(MCP_PATH.length + 1);
       if (!isValidSecret(supplied) || !safeEqual(supplied, MCP_PATH_SECRET)) {
-        console.warn("[Archantum MCP] Auth rejected: path secret gate.");
+        const rejectedBearer = parseBearer(req.headers.authorization || "");
+        const rejectedFingerprint = secretFingerprint(rejectedBearer.token);
+        console.warn(`[Archantum MCP] Auth rejected: gate=path-secret endpoint=secret-path bearerFingerprint=${rejectedFingerprint}.`);
         res.writeHead(404, { "content-type": "text/plain" });
         res.end("Not Found");
         return;
