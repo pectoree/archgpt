@@ -11,63 +11,66 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Download and inspect release assets
+      - name: Download and inspect release volumes
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p work/assets work/out
           python3 - <<'PY'
-          import hashlib, json, pathlib, urllib.request, zipfile, io, os
+          import hashlib, json, pathlib, urllib.request
           api = "https://api.github.com/repos/pectoree/archgpt/releases/tags/txd-assets"
           req = urllib.request.Request(api, headers={"Accept":"application/vnd.github+json","User-Agent":"txd-assets-audit"})
           with urllib.request.urlopen(req, timeout=60) as r:
               release = json.load(r)
-          assets = sorted(release.get("assets", []), key=lambda a:a["name"])
           expected = [f"gta3-{i}.zip" for i in range(1,6)]
-          names = [a["name"] for a in assets]
-          missing = [n for n in expected if n not in names]
+          by_name = {a["name"]:a for a in release.get("assets", [])}
+          missing = [n for n in expected if n not in by_name]
           if missing:
               raise SystemExit("Missing release assets: " + ", ".join(missing))
           report = []
           root = pathlib.Path("work")
-          for a in assets:
-              if a["name"] not in expected: continue
+          for n in expected:
+              a = by_name[n]
               req = urllib.request.Request(a["browser_download_url"], headers={"User-Agent":"txd-assets-audit"})
-              with urllib.request.urlopen(req, timeout=180) as r:
+              with urllib.request.urlopen(req, timeout=240) as r:
                   data = r.read()
               digest = hashlib.sha256(data).hexdigest()
               declared = a.get("digest") or ""
-              digest_ok = (not declared.startswith("sha256:")) or digest == declared.split(":",1)[1]
-              p = root / "assets" / a["name"]
-              p.write_bytes(data)
-              row = {"name":a["name"],"bytes":len(data),"sha256":digest,"declared_digest":declared,"digest_ok":digest_ok,"is_zip":zipfile.is_zipfile(io.BytesIO(data))}
-              if row["is_zip"]:
-                  with zipfile.ZipFile(io.BytesIO(data)) as z:
-                      row["entries"] = [{"name":i.filename,"size":i.file_size} for i in z.infolist() if not i.is_dir()]
-                      for i in z.infolist():
-                          if i.is_dir(): continue
-                          base = pathlib.PurePosixPath(i.filename).name
-                          if base.lower() == "gta3.img" or base.lower().endswith((".001",".002",".003",".004",".005")):
-                              target = root / "out" / f"{a['name']}-{base}"
-                              target.parent.mkdir(parents=True, exist_ok=True)
-                              target.write_bytes(z.read(i))
+              row = {"name":n,"bytes":len(data),"sha256":digest,"declared_digest":declared,
+                     "digest_ok":(not declared.startswith("sha256:")) or digest == declared.split(":",1)[1],
+                     "signature":data[:8].hex()}
+              (root/"assets"/n).write_bytes(data)
               report.append(row)
-          # Try direct extracted gta3.img first.
-          candidates = list((root/"out").glob("*gta3.img"))
-          if candidates:
-              src = candidates[0]
-              (root/"out"/"gta3.img").write_bytes(src.read_bytes())
-          else:
-              # Detect numbered split files extracted from the ZIP volumes.
-              parts = sorted([p for p in (root/"out").iterdir() if p.is_file() and p.name.lower().endswith((".001",".002",".003",".004",".005"))])
-              if len(parts) >= 2:
-                  joined = b"".join(p.read_bytes() for p in parts)
-                  (root/"out"/"gta3.img").write_bytes(joined)
-          img = root/"out"/"gta3.img"
-          if img.exists():
-              with img.open("rb") as f: magic = f.read(4)
-              report.append({"assembled_img_bytes":img.stat().st_size,"header":magic.decode("ascii","replace"),"header_is_VER2":magic == b"VER2"})
           (root/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print(json.dumps(report,indent=2))
+          PY
+      - name: Reassemble multipart ZIP and extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full
+          cd work/assets
+          cp gta3-1.zip gta3.z01
+          cp gta3-2.zip gta3.z02
+          cp gta3-3.zip gta3.z03
+          cp gta3-4.zip gta3.z04
+          cp gta3-5.zip gta3.zip
+          7z l gta3.zip | tee ../zip-list.txt
+          7z t gta3.zip
+          7z x gta3.zip -o../out
+          cd ..
+          python3 - <<'PY'
+          import json, pathlib
+          root=pathlib.Path("out")
+          files=[{"name":str(p.relative_to(root)),"bytes":p.stat().st_size} for p in root.rglob("*") if p.is_file()]
+          imgs=[p for p in root.rglob("*") if p.is_file() and p.suffix.lower()==".img"]
+          report={"extracted_files":files,"img_files":[]}
+          for p in imgs:
+              with p.open("rb") as f: header=f.read(4)
+              report["img_files"].append({"name":str(p.relative_to(root)),"bytes":p.stat().st_size,
+                                          "header":header.decode("ascii","replace"),"header_is_VER2":header==b"VER2"})
+          pathlib.Path("extract-report.json").write_text(json.dumps(report,indent=2))
           print(json.dumps(report,indent=2))
           PY
       - name: Upload audit bundle
