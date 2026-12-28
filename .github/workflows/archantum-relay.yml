@@ -32,7 +32,6 @@ on:
           - textdraw_screenshot
           - txd_scan
           - txd_open
-          - txd_texture
           - model_scan
           - model_preview
       args:
