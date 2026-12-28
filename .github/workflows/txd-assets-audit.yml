@@ -51,14 +51,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y p7zip-full
           cd work/assets
-          cp gta3-1.zip gta3.z01
-          cp gta3-2.zip gta3.z02
-          cp gta3-3.zip gta3.z03
-          cp gta3-4.zip gta3.z04
-          cp gta3-5.zip gta3.zip
-          7z l gta3.zip | tee ../zip-list.txt
-          7z t gta3.zip
-          7z x gta3.zip -o../out
+          cat gta3-1.zip gta3-2.zip gta3-3.zip gta3-4.zip gta3-5.zip > gta3-full.zip
+          7z l gta3-full.zip | tee ../zip-list.txt
+          7z t gta3-full.zip
+          7z x gta3-full.zip -o../out
           cd ..
           python3 - <<'PY'
           import json, pathlib
