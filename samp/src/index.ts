@@ -28,7 +28,7 @@ import { registerGithubSourceTools } from './github-source.js';
 process.env.DOTENV_CONFIG_QUIET = 'true';
 dotenv.config({ quiet: true });
 
-const APP_VERSION = "1.0.13";
+const APP_VERSION = "1.0.14";
 
 const server = new McpServer({
   name: "samp-mcp-server",
