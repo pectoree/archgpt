@@ -28,6 +28,7 @@ on:
           - file_tree
           - file_list
           - textdraw_list
+          - textdraw_import
           - textdraw_preview
           - textdraw_screenshot
           - txd_scan
