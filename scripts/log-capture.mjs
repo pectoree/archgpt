@@ -15,7 +15,13 @@ export function redactLogText(value, env = process.env) {
     }
   }
   text = text.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]");
-  text = text.replace(/((?:"|')?(?:password|passwd|secret|token|api[_-]?key)(?:"|')?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, "$1[REDACTED]");
+  text = text.replace(
+    /((?:"|')?(?:password|passwd|secret|token|api[_-]?key)(?:"|')?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
+    (_match, prefix, value) => {
+      const quote = value.startsWith('"') ? '"' : value.startsWith("'") ? "'" : "";
+      return `${prefix}${quote}[REDACTED]${quote}`;
+    },
+  );
   text = text.replace(/(https?:\/\/[^:\s/@]+:)[^@\s/]+@/gi, "$1[REDACTED]@");
   return text;
 }
