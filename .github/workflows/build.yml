@@ -126,10 +126,14 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/api/textdraws")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp/wrong-secret-path")" = "404"
-          missing_auth_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
-          if [ "$missing_auth_status" != "401" ]; then echo "Missing Bearer header was not rejected"; exit 1; fi
-          secret_status="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $MCP_API_KEY" --max-time 3 "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
-          if [ "$secret_status" = "401" ] || [ "$secret_status" = "404" ] || [ -z "$secret_status" ]; then echo "Secret route rejected valid Bearer header"; exit 1; fi
+          initialize_body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0.0"}}}'
+          noauth_status="$(curl -sS -o "$RUNNER_TEMP/noauth-init.json" -w '%{http_code}' --max-time 10 -X POST -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-03-26' --data "$initialize_body" "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
+          if [ "$noauth_status" != "200" ]; then echo "Path-secret MCP endpoint did not initialize without an Authorization header (HTTP $noauth_status)"; cat "$RUNNER_TEMP/noauth-init.json"; exit 1; fi
+          grep -F '"protocolVersion"' "$RUNNER_TEMP/noauth-init.json"
+          legacy_status="$(curl -sS -o "$RUNNER_TEMP/legacy-init.json" -w '%{http_code}' --max-time 10 -X POST -H "Authorization: Bearer $MCP_API_KEY" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-03-26' --data "$initialize_body" "http://127.0.0.1:$PORT/mcp" || true)"
+          if [ "$legacy_status" != "200" ]; then echo "Legacy Bearer MCP endpoint failed (HTTP $legacy_status)"; cat "$RUNNER_TEMP/legacy-init.json"; exit 1; fi
+          legacy_denied="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 -X POST -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' --data "$initialize_body" "http://127.0.0.1:$PORT/mcp" || true)"
+          if [ "$legacy_denied" != "404" ]; then echo "Legacy /mcp endpoint did not reject missing Bearer auth"; exit 1; fi
           if grep -F "$MCP_PATH_SECRET" "$RUNNER_TEMP/gateway.log"; then echo "Path secret leaked"; exit 1; fi
           grep -F "type: 'image' as const" samp/src/index.ts
           grep -F "mimeType: 'image/png'" samp/src/index.ts
