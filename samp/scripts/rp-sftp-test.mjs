@@ -40,7 +40,7 @@ assert.ok(!source.includes("server.tool(\\n    'rp_deploy_arch_amx'"), 'Direct p
 assert.ok(!source.includes('rp_deploy_arch_amx'), 'Direct production deploy implementation must be removed.');
 assert.match(indexSource, /realpath\(requestedRoot\)/, 'set_server_root must verify the requested root with realpath.');
 assert.match(indexSource, /realpath\(allowedRoot\)/, 'set_server_root must verify the approved source root with realpath.');
-assert.ok(indexSource.includes('hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync'), 'Arbitrary filesystem roots must be blocked.');
+assert.ok(indexSource.includes('hanya boleh menunjuk ke mirror Pawn hasil source sync yang diizinkan'), 'Arbitrary filesystem roots must be blocked.');
 assert.ok(!indexSource.includes('host: z.string().optional()'), 'set_server_root must not accept a remote host override.');
 assert.ok(indexSource.includes('const actualRoot = await resolveAllowedSourceRoot(root);'), 'Startup SAMP_SERVER_ROOT must pass through the same source-root sandbox.');
 assert.ok(!indexSource.includes('updateConnection(root, process.env.SAMP_HOST'), 'Startup must not accept an arbitrary host override.');
