@@ -166,7 +166,7 @@ jobs:
           cp scripts/auth.mjs scripts/github-variable.mjs "$stage/scripts/"
           cp samp/package.json samp/README.md "$stage/samp/"
           cp samp/dist/*.js "$stage/samp/dist/"
-          printf '{"commit":"%s","builtAt":"%s"}\\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$stage/build-info.json"
+          printf '%s\n' "{\"commit\":\"$GITHUB_SHA\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host.zip" .)
           unzip -t "$RUNNER_TEMP/archgpt-connect-host.zip"
       - uses: actions/upload-artifact@v4
