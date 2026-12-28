@@ -71,6 +71,7 @@ async function buildIdentity() {
     "package.json",
     "scripts/auth.mjs",
     "scripts/github-variable.mjs",
+    "scripts/log-capture.mjs",
     "samp/package.json",
   ];
   try {
