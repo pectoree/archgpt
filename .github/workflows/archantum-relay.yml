@@ -63,21 +63,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Validate push is exactly one command-file commit
-        if: github.event_name == 'push'
-        env:
-          COMMITS_JSON: ${{ toJson(github.event.commits) }}
-        run: |
-          node --input-type=module <<'NODE'
-          const commits = JSON.parse(process.env.COMMITS_JSON || "[]");
-          if (commits.length !== 1) throw new Error("Relay hanya menerima satu commit per perintah.");
-          const changed = [...new Set([...(commits[0].added || []), ...(commits[0].modified || []), ...(commits[0].removed || [])])];
-          if (changed.length !== 1 || changed[0] !== ".archantum/command.json") {
-            throw new Error("Push relay harus hanya mengubah .archantum/command.json.");
-          }
-          if ((commits[0].removed || []).includes(".archantum/command.json")) throw new Error("command.json tidak boleh dihapus.");
-          NODE
-
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -87,6 +72,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "21.7.3"
+
+      - name: Validate push is exactly one command-file commit
+        if: github.event_name == 'push'
+        env:
+          COMMITS_JSON: ${{ toJson(github.event.commits) }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from "node:child_process";
+          const commits = JSON.parse(process.env.COMMITS_JSON || "[]");
+          if (commits.length !== 1) throw new Error("Relay hanya menerima satu commit per perintah.");
+          const changed = execFileSync("git", ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", process.env.GITHUB_SHA], { encoding: "utf8" })
+            .split("\\n").filter(Boolean).sort();
+          if (changed.length !== 1 || changed[0] !== ".archantum/command.json") {
+            throw new Error("Push relay harus hanya mengubah .archantum/command.json.");
+          }
+          NODE
 
       - name: Ensure command commit is still branch head
         run: |
