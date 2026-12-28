@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { auditMysqlServerConfig } from '../dist/config-audit.js';
 
 const source = await readFile(new URL('../src/rp-sftp.ts', import.meta.url), 'utf8');
 const indexSource = await readFile(new URL('../src/index.ts', import.meta.url), 'utf8');
@@ -13,6 +14,9 @@ const required = [
   "localSourceRoot: SOURCE_DIR",
   "entryPointSha256: entry.sha256",
   "server.tool(\n    'rp_sftp_status'",
+  "server.tool(\n    'rp_sftp_config_audit'",
+  "auditMysqlServerConfig(config)",
+  "valuesReturned: false",
   "server.tool(\n    'rp_sftp_log_tail'",
   "RP_SFTP_HOST_FINGERPRINT",
   "RP_SFTP_KNOWN_HOSTS",
@@ -45,4 +49,36 @@ assert.ok(!indexSource.includes('host: z.string().optional()'), 'set_server_root
 assert.ok(indexSource.includes('const actualRoot = await resolveAllowedSourceRoot(root);'), 'Startup SAMP_SERVER_ROOT must pass through the same source-root sandbox.');
 assert.ok(!indexSource.includes('updateConnection(root, process.env.SAMP_HOST'), 'Startup must not accept an arbitrary host override.');
 
-console.log(`RP SFTP read-only contract tests passed (${required.length + 2} safety checks).`);
+
+const configuredFixture = [
+  '# rp_mysql_host commented.example',
+  '// rp_mysql_user commented_user',
+  'rp_mysql_host 127.0.0.1',
+  'rp_mysql_user app_fixture_user',
+  'rp_mysql_password fixture-only-not-a-real-password',
+  'rp_mysql_database arch_fixture',
+].join('\n');
+const configuredAudit = auditMysqlServerConfig(configuredFixture);
+assert.equal(configuredAudit.ready, true);
+assert.deepEqual(configuredAudit.missing, []);
+assert.deepEqual(configuredAudit.placeholders, []);
+assert.ok(!JSON.stringify(configuredAudit).includes('fixture-only-not-a-real-password'));
+
+const placeholderAudit = auditMysqlServerConfig([
+  'rp_mysql_host localhost',
+  'rp_mysql_user CHANGE_ME',
+  'rp_mysql_password ""',
+  '; rp_mysql_database commented_database',
+].join('\n'));
+assert.equal(placeholderAudit.ready, false);
+assert.deepEqual(placeholderAudit.missing, ['rp_mysql_password', 'rp_mysql_database']);
+assert.deepEqual(placeholderAudit.placeholders, ['rp_mysql_user']);
+
+const lastValueWinsAudit = auditMysqlServerConfig([
+  'rp_mysql_password CHANGE_ME',
+  'rp_mysql_password configured-fixture-value',
+].join('\n'));
+assert.equal(lastValueWinsAudit.settings.rp_mysql_password, 'configured');
+assert.ok(!JSON.stringify(lastValueWinsAudit).includes('configured-fixture-value'));
+
+console.log(`RP SFTP read-only contract tests passed (${required.length + 2} safety checks); MySQL config redaction tests passed (3 fixtures).`);
