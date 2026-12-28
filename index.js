@@ -3,6 +3,7 @@ import { startSupergateway } from "supergateway";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { parseBearer, secretFingerprint } from "./scripts/auth.mjs";
 import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { spawn } from "node:child_process";
 import os from "node:os";
@@ -11,6 +12,13 @@ import { fileURLToPath } from "node:url";
 import { createGitHubVariableUpdater } from "./scripts/github-variable.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const FILE_TOOLS_ARCH = process.arch === "arm64" ? "arm64" : process.arch === "x64" ? "amd64" : "";
+const BUNDLED_FILE_TOOLS = FILE_TOOLS_ARCH
+  ? path.join(APP_DIR, "bin", `mcp-file-tools_linux_${FILE_TOOLS_ARCH}`)
+  : "";
+if (!process.env.SAMP_MCP_FILE_TOOLS_COMMAND && BUNDLED_FILE_TOOLS && existsSync(BUNDLED_FILE_TOOLS)) {
+  process.env.SAMP_MCP_FILE_TOOLS_COMMAND = BUNDLED_FILE_TOOLS;
+}
 const MCP_API_KEY = process.env.MCP_API_KEY?.trim();
 const MCP_PATH_SECRET = process.env.MCP_PATH_SECRET?.trim();
 const HOST = "127.0.0.1";
