@@ -1,8 +1,8 @@
 {
-  "id": "source-tree-003",
+  "id": "source-tree-004",
   "tool": "file_tree",
   "args": {
-    "path": "gamemodes",
+    "path": "/home/container/artifacts/source/gamemodes",
     "maxDepth": 2,
     "maxFiles": 100
   }
