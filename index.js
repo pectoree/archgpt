@@ -122,6 +122,7 @@ function startPublicProxy() {
     if (url.pathname.startsWith(MCP_PATH + "/")) {
       const supplied = url.pathname.slice(MCP_PATH.length + 1);
       if (!isValidSecret(supplied) || !safeEqual(supplied, MCP_PATH_SECRET)) {
+        console.warn("[Archantum MCP] Auth rejected: path secret gate.");
         res.writeHead(404, { "content-type": "text/plain" });
         res.end("Not Found");
         return;
@@ -130,6 +131,7 @@ function startPublicProxy() {
       if (relayAuth) {
         const relayMatch = /^Bearer\\s+(.+)$/i.exec(relayAuth);
         if (!relayMatch || !safeEqual(relayMatch[1], MCP_API_KEY)) {
+          console.warn("[Archantum MCP] Auth rejected: Bearer gate on secret-path endpoint.");
           res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
           res.end(JSON.stringify({ error: "Unauthorized" }));
           return;
@@ -149,6 +151,7 @@ function startPublicProxy() {
         return;
       }
       if (!safeEqual(match[1], MCP_API_KEY)) {
+        console.warn("[Archantum MCP] Auth rejected: Bearer gate on legacy endpoint.");
         res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
         res.end(JSON.stringify({ error: "Unauthorized" }));
         return;
