@@ -9,7 +9,7 @@ export const ALLOWED_TOOLS = new Set([
   "get_status", "get_players", "get_rules", "get_server_diagnostics",
   "file_read", "file_read_many", "file_grep", "file_search", "file_tree", "file_list",
   "textdraw_list", "textdraw_preview", "textdraw_screenshot",
-  "txd_scan", "txd_open", "txd_texture", "model_scan", "model_preview",
+  "txd_scan", "txd_open", "model_scan", "model_preview",
 ]);
 
 const SECRET_KEY = /(pass(word)?|token|secret|api.?key|credential|authorization|private.?key)/i;
@@ -29,6 +29,8 @@ export function assertSafeArgs(args) {
       for (const [key, item] of Object.entries(value)) {
         if (SECRET_KEY.test(key)) throw new Error("Field sensitif tidak boleh dimasukkan ke command commit: " + at + "." + key);
         if (["address", "host"].includes(key.toLowerCase())) throw new Error("Override host/address tidak diizinkan oleh relay: " + at + "." + key);
+        if (key.toLowerCase() === "create" && item === true) throw new Error("Pembuatan workspace baru tidak diizinkan oleh relay: " + at + "." + key);
+        if (key.toLowerCase() === "serve" && item === true) throw new Error("Preview server tidak boleh dijalankan melalui relay: " + at + "." + key);
         walk(item, at + "." + key);
       }
     }
