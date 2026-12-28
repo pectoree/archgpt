@@ -104,8 +104,7 @@ export async function callMcpTool({ endpoint, apiKey, tool, args = {}, timeoutMs
   if (!called.parsed?.result) throw new Error("tools/call gagal: " + JSON.stringify(called.parsed));
   return called.parsed.result;
 }
-export async function writeResult({ outputDir, id, tool, args, result, error, secrets = [], executedAt = new Date().toISOString() }) {
-  const apiKeyFingerprint = arguments[0]?.apiKeyFingerprint || "unavailable";
+export async function writeResult({ outputDir, id, tool, args, result, error, secrets = [], executedAt = new Date().toISOString(), apiKeyFingerprint = "unavailable" }) {
   assertValidId(id);
   await mkdir(outputDir, { recursive: true });
   const textParts = [];
@@ -152,7 +151,7 @@ async function main() {
   const apiKeyFingerprint = process.env.MCP_API_KEY
     ? createHash("sha256").update(process.env.MCP_API_KEY, "utf8").digest("hex").slice(0, 8)
     : "missing";
-  process.stdout.write("MCP_API_KEY SHA-256 fingerprint (first 8 hex): " + apiKeyFingerprint + "\\n");
+  process.stdout.write("MCP_API_KEY SHA-256 fingerprint (first 8 hex): " + apiKeyFingerprint + "\n");
   let result, error;
   try {
     const base = process.env.MCP_ENDPOINT;
