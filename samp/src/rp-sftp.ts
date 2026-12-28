@@ -36,10 +36,10 @@ function resolveHostFingerprints(host: string, port: number): string[] {
   if (!knownHosts) return []; // Bootstrap mode: discover once, print the pin, and reject this connection.
   const acceptedHosts = new Set([host, `[${host}]:${port}`]);
   const pins: string[] = [];
-  for (const line of knownHosts.split(/\\r?\\n/)) {
+  for (const line of knownHosts.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
-    const parts = trimmed.split(/\\s+/);
+    const parts = trimmed.split(/\s+/);
     if (parts.length >= 3) {
       const hostPatterns = parts[0].split(',');
       const hostMatches = hostPatterns.some((pattern) =>
