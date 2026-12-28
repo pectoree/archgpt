@@ -1,10 +1,15 @@
 {
-  "id": "textdraw-preview-hud-001",
-  "tool": "textdraw_preview",
+  "id": "textdraw-source-check-001",
+  "tool": "file_grep",
   "args": {
-    "project": "hud",
-    "serve": false,
-    "inlineAssets": true,
-    "exportPng": true
+    "pattern": "RedScreen|TextDate",
+    "paths": [
+      "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAW.pwn"
+    ],
+    "outputMode": "content",
+    "maxMatches": 100,
+    "contextBefore": 2,
+    "contextAfter": 4,
+    "caseSensitive": false
   }
 }
