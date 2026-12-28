@@ -128,9 +128,34 @@ const ensureRoot = () => {
 // File Tools — delegated to the encoding-aware mcp-file-tools server.
 // Preserves Windows-874 (Thai) and CRLF when reading/writing .pwn/.inc.
 // =====================================================================
+function resolveMirrorPath(input, field = "path") {
+    ensureRoot();
+    if (typeof input !== "string" || !input.trim()) {
+        throw new Error(`Argumen ${field} harus berupa path string yang tidak kosong.`);
+    }
+    const root = pathModule.resolve(pawn.serverRoot);
+    const requested = input.trim();
+    const resolved = pathModule.resolve(pathModule.isAbsolute(requested) ? requested : pathModule.join(root, requested));
+    const relative = pathModule.relative(root, resolved);
+    if (relative === ".." || relative.startsWith(`..${pathModule.sep}`) || pathModule.isAbsolute(relative)) {
+        throw new Error(`Path ${field} berada di luar source mirror yang diizinkan.`);
+    }
+    return resolved;
+}
+function normalizeMirrorFileArgs(args) {
+    const normalized = { ...args };
+    if (typeof normalized.path === "string") {
+        normalized.path = resolveMirrorPath(normalized.path, "path");
+    }
+    if (Array.isArray(normalized.paths)) {
+        normalized.paths = normalized.paths.map((item, index) => resolveMirrorPath(item, `paths[${index}]`));
+    }
+    return normalized;
+}
 async function fileToolResult(name, args) {
     try {
-        const text = await fileTools.call(name, args);
+        const normalized = normalizeMirrorFileArgs(args);
+        const text = await fileTools.call(name, normalized);
         return { content: [{ type: "text", text }] };
     }
     catch (error) {
@@ -969,7 +994,8 @@ server.tool("textdraw_import", "Import textdraws into a project from: existing T
 }, async ({ project, path, mode }) => {
     try {
         ensureRoot();
-        const result = await textdraw.importFromScript(project || 'default', path, mode === 'replace' ? 'replace' : 'merge');
+        const sourcePath = resolveMirrorPath(path, "path");
+        const result = await textdraw.importFromScript(project || 'default', sourcePath, mode === 'replace' ? 'replace' : 'merge');
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }
     catch (error) {
