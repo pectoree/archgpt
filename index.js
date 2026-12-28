@@ -153,6 +153,69 @@ function proxyToGateway(req, res) {
 function startPublicProxy() {
   const server = createServer((req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
+    if (url.pathname.startsWith("/textdraw/")) {
+      void (async () => {
+        const prefix = "/textdraw/" + MCP_PATH_SECRET;
+        const supplied = url.pathname.split("/")[2] || "";
+        if (!safeEqual(supplied, MCP_PATH_SECRET)) {
+          res.writeHead(404, { "content-type": "text/plain", "cache-control": "no-store" });
+          res.end("Not Found");
+          return;
+        }
+        const route = "/" + url.pathname.split("/").slice(3).join("/");
+        const allowed = route === "/" || route === "/index.html" ||
+          route === "/api/textdraws" || route === "/api/state" || route === "/api/model" ||
+          route.startsWith("/assets/") || route.startsWith("/models/");
+        const allowedMethod = req.method === "GET" ||
+          (req.method === "POST" && (route === "/api/textdraws" || route === "/api/model"));
+        if (!allowed || !allowedMethod) {
+          res.writeHead(404, { "content-type": "text/plain", "cache-control": "no-store" });
+          res.end("Not Found");
+          return;
+        }
+        const portText = await readFile(path.join(APP_DIR, ".cache", "textdraw-preview-port"), "utf8").catch(() => "");
+        const previewPort = Number(portText.trim());
+        if (!Number.isInteger(previewPort) || previewPort < 1 || previewPort > 65535) {
+          res.writeHead(503, { "content-type": "text/plain", "cache-control": "no-store" });
+          res.end("TextDraw editor is not running. Start it with textdraw_preview(serve=true).");
+          return;
+        }
+        const upstream = httpRequest({
+          host: "127.0.0.1", port: previewPort, method: req.method,
+          path: route + url.search,
+          headers: { ...req.headers, host: "127.0.0.1:" + previewPort },
+        }, (upstreamResponse) => {
+          const contentType = String(upstreamResponse.headers["content-type"] || "");
+          const headers = { ...upstreamResponse.headers, "cache-control": "no-store" };
+          delete headers["content-length"];
+          delete headers["transfer-encoding"];
+          res.writeHead(upstreamResponse.statusCode || 502, headers);
+          if (contentType.includes("text/html")) {
+            const chunks = [];
+            upstreamResponse.on("data", chunk => chunks.push(Buffer.from(chunk)));
+            upstreamResponse.on("end", () => {
+              let html = Buffer.concat(chunks).toString("utf8");
+              for (const assetRoute of ["/api/", "/assets/", "/models/"]) {
+                html = html.split(assetRoute).join(prefix + assetRoute);
+              }
+              res.end(html);
+            });
+          } else {
+            upstreamResponse.pipe(res);
+          }
+        });
+        upstream.on("error", () => {
+          if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain", "cache-control": "no-store" });
+          res.end("TextDraw editor unavailable");
+        });
+        req.pipe(upstream);
+        res.on("close", () => upstream.destroy());
+      })().catch(() => {
+        if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain", "cache-control": "no-store" });
+        res.end("TextDraw editor proxy failed");
+      });
+      return;
+    }
     if (req.method === "GET" && url.pathname === HEALTH_PATH) {
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ status: "ok" }));
@@ -249,6 +312,7 @@ function startTunnelProcess(binary, args, mode) {
       const match = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (match && mode === "quick" && !quickUrlPrinted) {
         quickUrlPrinted = true;
+        process.env.MCP_PUBLIC_ORIGIN = match[0];
         void syncGitHubEndpoint(match[0]);
       }
     };
@@ -275,6 +339,7 @@ async function runTunnelSupervisor() {
       catch { await new Promise(r => setTimeout(r, Math.min(60000, 2000 * (2 ** Math.min(attempt++, 5))))); continue; }
     }
     const permanent = Boolean(PERMANENT_TUNNEL_TOKEN);
+    if (permanent && PERMANENT_TUNNEL_URL) process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
     const args = permanent
       ? ["tunnel", "--no-autoupdate", "run"]
       : ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`];
@@ -324,6 +389,7 @@ async function start() {
     "source",
   );
   process.env.SAMP_SERVER_ROOT = sourceRoot;
+  process.env.TEXTDRAW_PREVIEW_PORT_FILE = path.join(APP_DIR, ".cache", "textdraw-preview-port");
   console.log(`[Archantum MCP] Pawn source root configured: ${sourceRoot}`);
 
   gateway = await startSupergateway(
