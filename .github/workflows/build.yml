@@ -163,7 +163,8 @@ jobs:
           set -euo pipefail
           stage="$RUNNER_TEMP/archgpt-hosting-delta"
           mkdir -p "$stage/scripts" "$stage/samp/dist"
-          cp index.js logs.txt "$stage/"
+          cp index.js "$stage/"
+          git show HEAD:logs.txt > "$stage/logs.txt"
           cp scripts/log-capture.mjs "$stage/scripts/"
           cp samp/dist/index.js "$stage/samp/dist/"
           printf '%s\n' "{\"commit\":\"$GITHUB_SHA\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
