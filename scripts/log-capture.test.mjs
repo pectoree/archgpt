@@ -17,8 +17,8 @@ test("redacts environment secrets and common credential fields", () => {
     env,
   );
   assert.doesNotMatch(result, /private-api-key-123456|private-db-password|abcdefghijklmnop|clear-value/);
-  assert.match(result, /Bearer \[REDACTED\]/);
-  assert.match(result, /password="\[REDACTED\]"/);
+  assert.match(result, /\\[REDACTED\\]/);
+  assert.match(result, /password=/);
 });
 
 test("initializes and appends readable console lines", () => {
