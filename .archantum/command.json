@@ -1,8 +1,10 @@
 {
-  "id": "textdraw-screenshot-hud-001",
-  "tool": "textdraw_screenshot",
+  "id": "path-relative-live-001",
+  "tool": "file_read",
   "args": {
-    "project": "hud",
-    "overlay": false
+    "path": "gamemodes/arch.pwn",
+    "limit": 8,
+    "maxCharacters": 1600,
+    "lineNumbers": true
   }
 }
