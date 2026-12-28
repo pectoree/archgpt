@@ -3,7 +3,6 @@ import { createReadStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { pipeline } from 'node:stream/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
@@ -141,38 +140,6 @@ async function exists(sftp: any, remote: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-async function mkdirs(sftp: any, remote: string): Promise<void> {
-  const parts = remote.split('/').filter(Boolean);
-  let current = '';
-  for (const part of parts) {
-    current += '/' + part;
-    if (!(await exists(sftp, current))) {
-      await callSftp(sftp, 'mkdir', current);
-    }
-  }
-}
-
-async function replaceRemote(sftp: any, source: string, target: string, rollback: string): Promise<void> {
-  if (typeof sftp.ext_openssh_rename === 'function') {
-    try {
-      await new Promise<void>((resolve, reject) => {
-        sftp.ext_openssh_rename(source, target, (error: Error | undefined) => error ? reject(error) : resolve());
-      });
-      return;
-    } catch { /* server may not support the OpenSSH atomic rename extension */ }
-  }
-
-  const hadTarget = await exists(sftp, target);
-  if (hadTarget) await callSftp(sftp, 'rename', target, rollback);
-  try {
-    await callSftp(sftp, 'rename', source, target);
-  } catch (error) {
-    if (hadTarget) await callSftp(sftp, 'rename', rollback, target).catch(() => undefined);
-    throw error;
-  }
-  if (hadTarget) await callSftp(sftp, 'unlink', rollback).catch(() => undefined);
 }
 
 async function hashLocal(file: string): Promise<{ sha256: string; size: number }> {
@@ -379,91 +346,8 @@ export function registerRpSftpTools(server: McpServer): void {
     },
   );
 
-  server.tool(
-    'rp_deploy_arch_amx',
-    'Deploy a staged arch.amx to the RP server. Requires exact SHA-256 confirmation, creates and verifies a remote backup, uploads to a temporary file, verifies remote SHA-256 and size, then replaces gamemodes/arch.amx. It never restarts the RP server.',
-    {
-      expectedSha256: z.string().regex(/^[a-f0-9]{64}$/i).describe('SHA-256 returned by rp_sftp_status for the staged artifact.'),
-      confirm: z.literal(true).describe('Explicitly confirm the production file replacement.'),
-    },
-    async ({ expectedSha256 }) => {
-      let connection: SftpConnection | undefined;
-      let temporary = '';
-      try {
-        const staged = await localArtifact();
-        if (staged.sha256.toLowerCase() !== expectedSha256.toLowerCase()) {
-          throw new Error('SHA-256 artifact tidak cocok dengan konfirmasi. Tidak ada file remote yang diubah.');
-        }
-        connection = await connectSftp();
-        const { sftp } = connection;
-        const target = remotePath('gamemodes/arch.amx');
-        const backupDir = remotePath('backups');
-        const backup = remotePath(`backups/arch-${new Date().toISOString().replace(/[:.]/g, '-')}.amx`);
-        const rollback = remotePath(`gamemodes/.arch.amx.rollback-${Date.now()}`);
-        temporary = remotePath(`gamemodes/.arch.amx.uploading-${Date.now()}`);
-
-        await mkdirs(sftp, backupDir);
-        if (!(await exists(sftp, target))) throw new Error('File produksi gamemodes/arch.amx tidak ditemukan.');
-        const before = await hashRemote(sftp, target);
-        await pipeline(sftp.createReadStream(target), sftp.createWriteStream(backup));
-        const backupHash = await hashRemote(sftp, backup);
-        if (backupHash.sha256 !== before.sha256 || backupHash.size !== before.size) {
-          throw new Error('Verifikasi backup gagal. File produksi tidak disentuh.');
-        }
-
-        await new Promise<void>((resolve, reject) => {
-          sftp.fastPut(staged.file, temporary, (error: Error | undefined) => error ? reject(error) : resolve());
-        });
-        const uploaded = await hashRemote(sftp, temporary);
-        if (uploaded.sha256 !== staged.sha256 || uploaded.size !== staged.size) {
-          await callSftp(sftp, 'unlink', temporary).catch(() => undefined);
-          temporary = '';
-          throw new Error('Verifikasi upload gagal. File produksi tetap utuh.');
-        }
-
-        await replaceRemote(sftp, temporary, target, rollback);
-        temporary = '';
-
-        const after = await hashRemote(sftp, target);
-        if (after.sha256 !== staged.sha256 || after.size !== staged.size) {
-          const restoreTemp = remotePath(`gamemodes/.arch.amx.restore-${Date.now()}`);
-          await pipeline(sftp.createReadStream(backup), sftp.createWriteStream(restoreTemp));
-          const restoredCopy = await hashRemote(sftp, restoreTemp);
-          if (restoredCopy.sha256 !== before.sha256 || restoredCopy.size !== before.size) {
-            throw new Error('Verifikasi akhir gagal dan salinan restore tidak valid. Backup asli tetap tersedia di ' + backup);
-          }
-          await replaceRemote(sftp, restoreTemp, target, rollback);
-          const restored = await hashRemote(sftp, target);
-          if (restored.sha256 !== before.sha256 || restored.size !== before.size) {
-            throw new Error('Verifikasi akhir gagal; pemulihan otomatis belum terverifikasi. Backup asli tersedia di ' + backup);
-          }
-          throw new Error('Checksum setelah penggantian tidak cocok. AMX lama berhasil dipulihkan dan diverifikasi; backup: ' + backup);
-        }
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              success: true,
-              remoteFile: target,
-              backupFile: backup,
-              previous: before,
-              newFile: after,
-              verified: true,
-              restart: 'manual_panel_only',
-              nextStep: 'Restart server RP dari panel hosting, lalu jalankan rp_sftp_log_tail untuk memeriksa log.',
-            }, null, 2),
-          }],
-        };
-      } catch (error) {
-        if (connection && temporary) {
-          await callSftp(connection.sftp, 'unlink', temporary).catch(() => undefined);
-        }
-        return { content: [{ type: 'text', text: `Deployment gagal: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
-      } finally {
-        if (connection) await closeConnection(connection);
-      }
-    },
-  );
+  // Production deployment is intentionally absent from this MCP server.
+  // GitHub Actions is the sole production deploy path (SINGLE architecture).
 
   server.tool(
     'rp_sftp_log_tail',
