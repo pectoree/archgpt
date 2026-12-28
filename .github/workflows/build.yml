@@ -158,44 +158,27 @@ jobs:
             echo "Secret leaked to logs"
             exit 1
           fi
-      - name: Package hosting ZIP
+      - name: Package hosting delta ZIP
         run: |
           set -euo pipefail
-          stage="$RUNNER_TEMP/archgpt-hosting"
-          mkdir -p "$stage/bin" "$stage/scripts" "$stage/samp/dist"
-          cp index.js package.json package-lock.json .npmrc README.md .env.example "$stage/"
-          cp scripts/auth.mjs scripts/github-variable.mjs "$stage/scripts/"
-          cp samp/package.json samp/README.md "$stage/samp/"
-          cp samp/dist/*.js "$stage/samp/dist/"
-
-          filetools_release="v4.7.0"
-          download_file_tools() {
-            asset="$1"
-            digest="$2"
-            target="$stage/bin/$asset"
-            curl --fail --silent --show-error --location --retry 3 "https://github.com/dimitar-grigorov/mcp-file-tools/releases/download/$filetools_release/$asset" --output "$target"
-            printf '%s  %s\n' "$digest" "$target" | sha256sum --check
-            chmod 0755 "$target"
-          }
-          download_file_tools "mcp-file-tools_linux_amd64" "cacde20459882cf4f52306570ac9a57b5ed41721f29cf12d3837d897cdd4ee88"
-          download_file_tools "mcp-file-tools_linux_arm64" "819725995c83f84fb9953524480ad5d5d140fb2fe2774f98388444b830cb4df4"
-          "$stage/bin/mcp-file-tools_linux_amd64" --version
-          printf '%s\n' "$filetools_release" > "$stage/bin/mcp-file-tools.version"
-
+          stage="$RUNNER_TEMP/archgpt-hosting-delta"
+          mkdir -p "$stage/scripts" "$stage/samp/dist"
+          cp index.js logs.txt "$stage/"
+          cp scripts/log-capture.mjs "$stage/scripts/"
+          cp samp/dist/index.js "$stage/samp/dist/"
           printf '%s\n' "{\"commit\":\"$GITHUB_SHA\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
-          (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host.zip" .)
-          unzip -t "$RUNNER_TEMP/archgpt-connect-host.zip"
-          for asset in mcp-file-tools_linux_amd64 mcp-file-tools_linux_arm64; do
-            case "$asset" in
-              mcp-file-tools_linux_amd64) expected="cacde20459882cf4f52306570ac9a57b5ed41721f29cf12d3837d897cdd4ee88" ;;
-              mcp-file-tools_linux_arm64) expected="819725995c83f84fb9953524480ad5d5d140fb2fe2774f98388444b830cb4df4" ;;
-            esac
-            actual="$(unzip -p "$RUNNER_TEMP/archgpt-connect-host.zip" "bin/$asset" | sha256sum | cut -d ' ' -f1)"
-            test "$actual" = "$expected"
-          done
+          (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host-delta.zip" .)
+          unzip -t "$RUNNER_TEMP/archgpt-connect-host-delta.zip"
+          expected="$(printf '%s\n' 'build-info.json' 'index.js' 'logs.txt' 'samp/dist/index.js' 'scripts/log-capture.mjs' | sort)"
+          actual="$(unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | sort)"
+          test "$actual" = "$expected"
+          if unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -E '(^|/)\.env($|\.)'; then
+            echo "Unexpected environment file in delta ZIP"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: archgpt-connect-host
-          path: ${{ runner.temp }}/archgpt-connect-host.zip
+          name: archgpt-connect-host-delta
+          path: ${{ runner.temp }}/archgpt-connect-host-delta.zip
           if-no-files-found: error
           retention-days: 7
