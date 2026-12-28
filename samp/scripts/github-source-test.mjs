@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { selectPawnSourceFiles, syncGithubPawnSource } from '../dist/github-source.js';
+import { registerGithubSourceTools } from '../dist/github-source.js';
 
 const commitSha = 'a'.repeat(40);
 const treeSha = 'b'.repeat(40);
@@ -14,10 +14,10 @@ const blobSha = (bytes) => createHash('sha1')
   .digest('hex');
 
 const sourceFiles = [
-  { path: 'gamemodes/arch.pwn', bytes: Buffer.from('main pawn source\n') },
-  { path: 'gamemodes/includes/system/core.inc', bytes: Buffer.from('#define CORE 1\n') },
-  { path: 'include/a_samp.inc', bytes: Buffer.from('#define SAMP 1\n') },
-  { path: 'pawno/include/YSI/y_hooks.inc', bytes: Buffer.from('#define HOOKS 1\n') },
+  { path: 'gamemodes/arch.pwn', bytes: Buffer.from('main pawn source\\n') },
+  { path: 'gamemodes/includes/system/core.inc', bytes: Buffer.from('#define CORE 1\\n') },
+  { path: 'include/a_samp.inc', bytes: Buffer.from('#define SAMP 1\\n') },
+  { path: 'pawno/include/YSI/y_hooks.inc', bytes: Buffer.from('#define HOOKS 1\\n') },
 ];
 
 const tree = [
@@ -61,26 +61,30 @@ function mockFetch({ failPath, truncated = false, wrongBlob = false } = {}) {
   return { fetchImpl, calls };
 }
 
-test('source tree selector includes only allowed Pawn sources and requires arch.pwn', () => {
-  const selected = selectPawnSourceFiles(tree);
-  assert.equal(selected.length, 4);
-  assert.ok(selected.some((file) => file.path === 'gamemodes/arch.pwn'));
-  assert.ok(!selected.some((file) => file.path.endsWith('.amx')));
-  assert.ok(!selected.some((file) => file.path === 'server.cfg'));
-  assert.ok(!selected.some((file) => file.path === 'include/link.inc'));
-  assert.throws(() => selectPawnSourceFiles(tree.filter((file) => file.path !== 'gamemodes/arch.pwn')), /arch.pwn tidak ditemukan/);
-});
+async function callSourceSync(options) {
+  let handler;
+  const fakeServer = {
+    tool(_name, _description, _schema, callback) {
+      handler = callback;
+    },
+  };
+  registerGithubSourceTools(fakeServer, options);
+  assert.equal(typeof handler, 'function');
+  return handler();
+}
 
-test('GitHub source sync pins commit, checks Git blob SHA, and publishes atomically', async () => {
+function parseResult(response) {
+  assert.equal(response.isError, undefined, response.content?.[0]?.text);
+  return JSON.parse(response.content[0].text);
+}
+
+test('GitHub source sync filters source files, pins a commit, checks Git blob SHA, and publishes atomically', async () => {
   const artifactDir = await mkdtemp(path.join(os.tmpdir(), 'github-source-ok-'));
   const { fetchImpl, calls } = mockFetch();
   try {
-    const result = await syncGithubPawnSource({
-      repository: 'pectoree/archantum',
-      ref: 'main',
-      artifactDir,
-      fetchImpl,
-    });
+    const result = parseResult(await callSourceSync({
+      repository: 'pectoree/archantum', ref: 'main', artifactDir, fetchImpl,
+    }));
     assert.equal(result.success, true);
     assert.equal(result.commitSha, commitSha);
     assert.equal(result.fileCount, sourceFiles.length);
@@ -91,6 +95,7 @@ test('GitHub source sync pins commit, checks Git blob SHA, and publishes atomica
       assert.deepEqual(actual, file.bytes);
     }
     assert.equal(result.entryPointSha256, createHash('sha256').update(sourceFiles[0].bytes).digest('hex'));
+    assert.ok(result.manifest.every((file) => /^[a-f0-9]{40}$/.test(file.gitBlobSha)));
   } finally {
     await rm(artifactDir, { recursive: true, force: true });
   }
@@ -103,12 +108,11 @@ test('failed download never replaces the previously published source mirror', as
   await writeFile(path.join(sourceRoot, 'gamemodes', 'arch.pwn'), 'previous-good-source');
   const { fetchImpl } = mockFetch({ failPath: 'include/a_samp.inc' });
   try {
-    await assert.rejects(() => syncGithubPawnSource({
-      repository: 'pectoree/archantum',
-      ref: 'main',
-      artifactDir,
-      fetchImpl,
-    }), /Download source gagal/);
+    const response = await callSourceSync({
+      repository: 'pectoree/archantum', ref: 'main', artifactDir, fetchImpl,
+    });
+    assert.equal(response.isError, true);
+    assert.match(response.content[0].text, /Download source gagal/);
     assert.equal(
       await readFile(path.join(sourceRoot, 'gamemodes', 'arch.pwn'), 'utf8'),
       'previous-good-source',
@@ -118,13 +122,35 @@ test('failed download never replaces the previously published source mirror', as
   }
 });
 
-test('truncated GitHub tree and invalid blob hashes are rejected', async () => {
+test('truncated tree, missing entry point, and invalid Git blob hashes are rejected', async () => {
   const artifactDir = await mkdtemp(path.join(os.tmpdir(), 'github-source-invalid-'));
   try {
     const truncated = mockFetch({ truncated: true });
-    await assert.rejects(() => syncGithubPawnSource({ artifactDir, fetchImpl: truncated.fetchImpl }), /tree terpotong/);
+    const truncatedResult = await callSourceSync({ artifactDir, fetchImpl: truncated.fetchImpl });
+    assert.equal(truncatedResult.isError, true);
+    assert.match(truncatedResult.content[0].text, /tree terpotong/);
+
     const wrongBlob = mockFetch({ wrongBlob: true });
-    await assert.rejects(() => syncGithubPawnSource({ artifactDir, fetchImpl: wrongBlob.fetchImpl }), /Git blob SHA tidak cocok/);
+    const wrongBlobResult = await callSourceSync({ artifactDir, fetchImpl: wrongBlob.fetchImpl });
+    assert.equal(wrongBlobResult.isError, true);
+    assert.match(wrongBlobResult.content[0].text, /Git blob SHA tidak cocok/);
+
+    const noEntry = mockFetch();
+    const originalTree = globalThis.fetch;
+    const noEntryFetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/git/trees/')) {
+        return new Response(JSON.stringify({
+          truncated: false,
+          tree: tree.filter((item) => item.path !== 'gamemodes/arch.pwn'),
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return noEntry.fetchImpl(input);
+    };
+    const missingResult = await callSourceSync({ artifactDir, fetchImpl: noEntryFetch });
+    assert.equal(missingResult.isError, true);
+    assert.match(missingResult.content[0].text, /arch.pwn tidak ditemukan/);
+    assert.equal(typeof originalTree, 'function');
   } finally {
     await rm(artifactDir, { recursive: true, force: true });
   }
