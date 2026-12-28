@@ -4,6 +4,7 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
+import { auditMysqlServerConfig } from './config-audit.js';
 const require = createRequire(import.meta.url);
 const { Client } = require('ssh2');
 const ARTIFACT_DIR = path.resolve(process.env.RP_DEPLOY_ARTIFACT_DIR || path.join(process.cwd(), 'artifacts'));
@@ -348,6 +349,43 @@ export function registerRpSftpTools(server) {
     });
     // Production deployment is intentionally absent from this MCP server.
     // GitHub Actions is the sole production deploy path (SINGLE architecture).
+    server.tool('rp_sftp_config_audit', 'Read-only audit of required rp_mysql_* settings in server.cfg. Returns only configured/missing/placeholder states; never returns setting values.', {}, async () => {
+        let connection;
+        try {
+            connection = await connectSftp();
+            const config = await readRemoteText(connection.sftp, remotePath('server.cfg'), 65536);
+            const audit = auditMysqlServerConfig(config);
+            return {
+                content: [{
+                        type: 'text',
+                        text: JSON.stringify({
+                            configFile: 'server.cfg',
+                            mysql: audit,
+                            valuesReturned: false,
+                            note: 'Only key status is returned. No database username, password, host, or database value is exposed.',
+                        }, null, 2),
+                    }],
+            };
+        }
+        catch {
+            return {
+                content: [{
+                        type: 'text',
+                        text: JSON.stringify({
+                            configFile: 'server.cfg',
+                            readable: false,
+                            valuesReturned: false,
+                            error: 'SFTP connection or server.cfg read failed; no configuration values were returned.',
+                        }, null, 2),
+                    }],
+                isError: true,
+            };
+        }
+        finally {
+            if (connection)
+                await closeConnection(connection);
+        }
+    });
     server.tool('rp_sftp_log_tail', 'Read the last part of the RP server log over SFTP. Only log.txt or svlog.txt can be read; credentials are not requested or returned.', {
         file: z.enum(['log.txt', 'svlog.txt']).default('log.txt'),
         bytes: z.number().int().min(1024).max(65536).default(12000),
