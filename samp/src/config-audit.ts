@@ -1,12 +1,12 @@
-export type MysqlSettingName =
+type MysqlSettingName =
   | 'rp_mysql_host'
   | 'rp_mysql_user'
   | 'rp_mysql_password'
   | 'rp_mysql_database';
 
-export type MysqlSettingState = 'configured' | 'missing' | 'placeholder';
+type MysqlSettingState = 'configured' | 'missing' | 'placeholder';
 
-export interface MysqlServerConfigAudit {
+interface MysqlServerConfigAudit {
   ready: boolean;
   settings: Record<MysqlSettingName, MysqlSettingState>;
   missing: MysqlSettingName[];
