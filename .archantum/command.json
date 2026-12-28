@@ -1,20 +1,16 @@
 {
-  "id": "source-architecture-counts-001",
+  "id": "textdraw-source-audit-001",
   "tool": "file_grep",
   "args": {
-    "patterns": [
-      "(?i)OnGameModeInit",
-      "(?i)hook\\s+OnGameModeInit",
-      "(?i)OnPlayerConnect",
-      "(?i)hook\\s+OnPlayerConnect",
-      "(?i)mysql_(connect|tquery|format)",
-      "(?i)(CreateTimer|SetTimerEx|SetTimer)"
-    ],
+    "pattern": "(?i)(Create(Player)?TextDraw|TextDraw(Create|Set|Color|Font|LetterSize|TextSize|Alignment|UseBox)|PlayerTextDraw)",
     "paths": [
-      "/home/container/artifacts/source/gamemodes"
+      "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAW.pwn",
+      "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAWCLICK.pwn"
     ],
-    "outputMode": "count",
-    "maxMatches": 5000,
+    "outputMode": "content",
+    "maxMatches": 250,
+    "contextBefore": 0,
+    "contextAfter": 0,
     "caseSensitive": false
   }
 }
