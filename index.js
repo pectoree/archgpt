@@ -280,6 +280,16 @@ async function start() {
   for (const item of identity.files) console.log(`[Archantum MCP] Build input: ${item}`);
   await verifyLocalTool();
 
+  // Supergateway keeps one MCP child process per stateful client session.
+  // The relay creates a fresh session per command, so each child must inherit
+  // the same allowlisted source mirror instead of relying on in-memory state.
+  const sourceRoot = path.resolve(
+    process.env.RP_DEPLOY_ARTIFACT_DIR || path.join(process.cwd(), "artifacts"),
+    "source",
+  );
+  process.env.SAMP_SERVER_ROOT = sourceRoot;
+  console.log(`[Archantum MCP] Pawn source root configured: ${sourceRoot}`);
+
   gateway = await startSupergateway(
     {
       stdio: TOOL_BIN, outputTransport: "streamableHttp", host: HOST,
