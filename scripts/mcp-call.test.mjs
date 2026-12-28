@@ -160,3 +160,12 @@ test("set_server_root is confined to the synchronized Pawn source mirror", async
   assert.match(source, /hanya boleh menunjuk ke mirror Pawn hasil source sync yang diizinkan/);
   assert.match(source, /arbitrary filesystem roots are blocked/);
 });
+
+test("every MCP session inherits the synchronized source root", async () => {
+  const launcher = await readFile(new URL("../index.js", import.meta.url), "utf8");
+  const assignment = launcher.indexOf("process.env.SAMP_SERVER_ROOT = sourceRoot;");
+  const gateway = launcher.indexOf("gateway = await startSupergateway(");
+  assert.ok(assignment >= 0, "launcher must assign the source mirror to child env");
+  assert.ok(gateway > assignment, "source root must be assigned before Supergateway starts");
+  assert.match(launcher, /const sourceRoot = path\\.resolve\\([\\s\\S]*?["']source["']\\s*,?\\s*\\);/);
+});
