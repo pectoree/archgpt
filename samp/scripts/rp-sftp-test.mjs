@@ -42,5 +42,7 @@ assert.match(indexSource, /realpath\(requestedRoot\)/, 'set_server_root must ver
 assert.match(indexSource, /realpath\(allowedRoot\)/, 'set_server_root must verify the approved source root with realpath.');
 assert.ok(indexSource.includes('hanya boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync'), 'Arbitrary filesystem roots must be blocked.');
 assert.ok(!indexSource.includes('host: z.string().optional()'), 'set_server_root must not accept a remote host override.');
+assert.ok(indexSource.includes('const actualRoot = await resolveAllowedSourceRoot(root);'), 'Startup SAMP_SERVER_ROOT must pass through the same source-root sandbox.');
+assert.ok(!indexSource.includes('updateConnection(root, process.env.SAMP_HOST'), 'Startup must not accept an arbitrary host override.');
 
 console.log(`RP SFTP read-only contract tests passed (${required.length + 2} safety checks).`);
