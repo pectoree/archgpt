@@ -1,5 +1,5 @@
 {
-  "id": "set-root-001",
+  "id": "set-root-002",
   "tool": "set_server_root",
   "args": {
     "path": "/home/container/artifacts/source"
