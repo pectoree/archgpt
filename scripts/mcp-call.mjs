@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 export const ALLOWED_TOOLS = new Set([
   // Read-only inspection and source mirroring. No production writes or server mutations.
-  "rp_sftp_status", "rp_sftp_source_sync", "rp_sftp_log_tail", "set_server_root",
+  "rp_sftp_status", "rp_sftp_log_tail", "rp_github_source_sync", "set_server_root",
   "get_status", "get_players", "get_rules", "get_server_diagnostics",
   "file_read", "file_read_many", "file_grep", "file_search", "file_tree", "file_list",
   "textdraw_list", "textdraw_preview", "textdraw_screenshot",
