@@ -1,5 +1,5 @@
 {
-  "id": "source-sync-001",
-  "tool": "rp_sftp_source_sync",
+  "id": "source-sync-002",
+  "tool": "rp_github_source_sync",
   "args": {}
 }
