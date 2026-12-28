@@ -388,6 +388,7 @@ async function start() {
     process.env.RP_DEPLOY_ARTIFACT_DIR || path.join(process.cwd(), "artifacts"),
     "source",
   );
+  if (PERMANENT_TUNNEL_URL) process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
   process.env.SAMP_SERVER_ROOT = sourceRoot;
   process.env.TEXTDRAW_PREVIEW_PORT_FILE = path.join(APP_DIR, ".cache", "textdraw-preview-port");
   await rm(process.env.TEXTDRAW_PREVIEW_PORT_FILE, { force: true });
