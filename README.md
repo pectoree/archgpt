@@ -44,12 +44,15 @@ Screenshot menggunakan headless Chromium. Paket Chromium menambah ukuran instala
 ## Audit dan akses RP melalui SFTP
 
 Bot MCP hanya melakukan inspeksi:
-- `rp_sftp_source_sync`: mirror read-only file `.pwn` dan `.inc` ke workspace lokal yang dibatasi.
-- `rp_sftp_status`: koneksi, daftar root, mode aktif, checksum AMX produksi, dan status staging.
+- `rp_github_source_sync`: mengambil source `.pwn` dan `.inc` dari repository GitHub pada satu commit yang dipin, memverifikasi Git blob SHA-1 dan ukuran file, lalu menerbitkan mirror lokal secara atomik. Default: `pectoree/archantum@main`.
+- `rp_sftp_status`: koneksi, daftar root, mode aktif, dan checksum AMX produksi.
 - `rp_sftp_log_tail`: membaca bagian akhir log server.
-- Tool file/TextDraw/TXD/model hanya dapat mengakses source mirror atau preview lokal yang diizinkan.
+- `rp_sftp_source_sync` lama hanya relevan jika hosting memang menyimpan source Pawn; tool tersebut tidak dipakai dalam relay karena server produksi saat ini hanya menyediakan AMX.
+- Tool file/TextDraw/TXD/model hanya dapat mengakses source mirror yang dibatasi atau preview lokal.
 
 **Deployment produksi menggunakan SINGLE path:** GitHub Actions pada repository game setelah compile sukses dari `main`. Bot MCP tidak memiliki tool deploy AMX, tidak menjalankan RCON, dan tidak merestart server produksi. Jangan menambahkan jalur deploy kedua.
+
+Source repository dapat diatur melalui `GITHUB_SOURCE_REPO` dan `GITHUB_SOURCE_REF`; keduanya default ke `pectoree/archantum` dan `main`. Repository publik tidak memerlukan token tambahan. Jika repository dibuat privat, sediakan `GITHUB_SOURCE_TOKEN` sebagai environment secret read-only.
 
 SFTP memakai host-key pinning wajib. Gunakan `RP_SFTP_HOST_FINGERPRINT` atau `RP_SFTP_KNOWN_HOSTS` yang sudah diverifikasi melalui penyedia hosting. Jangan menerima fingerprint hanya karena muncul dari `ssh-keyscan`. Password SFTP disimpan sebagai secret di panel hosting Bot, bukan di GitHub atau command relay.
 
