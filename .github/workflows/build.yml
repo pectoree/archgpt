@@ -103,8 +103,10 @@ jobs:
           cat "$RUNNER_TEMP/health.json"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp/wrong-secret-path")" = "404"
-          secret_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
-          if [ "$secret_status" = "401" ] || [ "$secret_status" = "404" ] || [ -z "$secret_status" ]; then echo "Secret route failed"; exit 1; fi
+          missing_auth_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
+          if [ "$missing_auth_status" != "401" ]; then echo "Missing Bearer header was not rejected"; exit 1; fi
+          secret_status="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $MCP_API_KEY" --max-time 3 "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
+          if [ "$secret_status" = "401" ] || [ "$secret_status" = "404" ] || [ -z "$secret_status" ]; then echo "Secret route rejected valid Bearer header"; exit 1; fi
           if grep -F "$MCP_PATH_SECRET" "$RUNNER_TEMP/gateway.log"; then echo "Path secret leaked"; exit 1; fi
           grep -F "type: 'image' as const" samp/src/index.ts
           grep -F "mimeType: 'image/png'" samp/src/index.ts
