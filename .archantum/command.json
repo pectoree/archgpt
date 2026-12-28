@@ -1,13 +1,17 @@
 {
-  "id": "source-secret-scan-001",
+  "id": "source-architecture-counts-001",
   "tool": "file_grep",
   "args": {
     "patterns": [
-      "(?i)(password|passwd|api[_-]?key|access[_-]?token|client[_-]?secret|rcon_password)",
-      "(?i)MYSQL_(HOST|USER|PASSWORD|DATABASE)"
+      "(?i)OnGameModeInit",
+      "(?i)hook\\s+OnGameModeInit",
+      "(?i)OnPlayerConnect",
+      "(?i)hook\\s+OnPlayerConnect",
+      "(?i)mysql_(connect|tquery|format)",
+      "(?i)(CreateTimer|SetTimerEx|SetTimer)"
     ],
     "paths": [
-      "/home/container/artifacts/source"
+      "/home/container/artifacts/source/gamemodes"
     ],
     "outputMode": "count",
     "maxMatches": 5000,
