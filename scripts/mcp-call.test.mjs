@@ -178,9 +178,10 @@ test("launcher selects the bundled file-tools binary for Linux x64 or arm64", as
   assert.match(launcher, /process\.arch === "x64"/);
   assert.match(launcher, /existsSync\(BUNDLED_FILE_TOOLS\)/);
   assert.match(launcher, /process\.env\.SAMP_MCP_FILE_TOOLS_COMMAND = BUNDLED_FILE_TOOLS/);
-  assert.match(workflow, /mcp-file-tools_linux_amd64/);
-  assert.match(workflow, /mcp-file-tools_linux_arm64/);
-  assert.match(workflow, /sha256sum --check/);
+  assert.match(workflow, /name: Package hosting delta ZIP/);
+  assert.match(workflow, /cp index\.js logs\.txt/);
+  assert.match(workflow, /scripts\/log-capture\.mjs/);
+  assert.match(workflow, /samp\/dist\/index\.js/);
 });
 
 test("file tools and TextDraw import normalize paths inside the source mirror", async () => {
