@@ -78,9 +78,12 @@ jobs:
           export CLOUDFLARE_TUNNEL=off
           node index.js > "$RUNNER_TEMP/gateway.log" 2>&1 &
           pid=$!
+          preview_pid=""
           cleanup() {
+            if [ -n "$preview_pid" ]; then kill "$preview_pid" 2>/dev/null || true; wait "$preview_pid" 2>/dev/null || true; fi
             kill -TERM "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
+            rm -f .cache/textdraw-preview-port
           }
           trap cleanup EXIT
           ready=0
@@ -104,6 +107,23 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/health.json"
+          mkdir -p .cache
+          printf '39874\n' > .cache/textdraw-preview-port
+          node -e 'require("node:http").createServer((req,res)=>{if(req.method==="GET"){res.writeHead(200,{"content-type":"text/html"});res.end("<html><script>fetch('/api/textdraws')</script></html>")}else{res.writeHead(200,{"content-type":"text/plain"});res.end("saved")}}).listen(39874,"127.0.0.1")' &
+          preview_pid=$!
+          preview_ready=0
+          for attempt in $(seq 1 10); do
+            if curl -fsS "http://127.0.0.1:39874/" >/dev/null; then preview_ready=1; break; fi
+            sleep 1
+          done
+          test "$preview_ready" = "1"
+          editor_url="http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/"
+          editor_html="$(curl -fsS "$editor_url")"
+          echo "$editor_html" | grep -F "/textdraw/$MCP_PATH_SECRET/api/textdraws"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/textdraw/wrong-secret/")" = "404"
+          test "$(curl -fsS -X POST -H 'content-type: application/json' --data '{"textdraws":[]}' "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/api/textdraws")" = "saved"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/unknown")" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/api/textdraws")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp/wrong-secret-path")" = "404"
           missing_auth_status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
@@ -167,10 +187,11 @@ jobs:
           git show HEAD:logs.txt > "$stage/logs.txt"
           cp scripts/log-capture.mjs "$stage/scripts/"
           cp samp/dist/index.js "$stage/samp/dist/"
+          cp samp/dist/textdraw.js "$stage/samp/dist/"
           printf '%s\n' "{\"commit\":\"$GITHUB_SHA\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host-delta.zip" .)
           unzip -t "$RUNNER_TEMP/archgpt-connect-host-delta.zip"
-          expected="$(printf '%s\n' 'build-info.json' 'index.js' 'logs.txt' 'samp/dist/index.js' 'scripts/log-capture.mjs' | sort)"
+          expected="$(printf '%s\n' 'build-info.json' 'index.js' 'logs.txt' 'samp/dist/index.js' 'samp/dist/textdraw.js' 'scripts/log-capture.mjs' | sort)"
           actual="$(unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -v -E '^(scripts/|samp/|samp/dist/)$' | sort)"
           test "$actual" = "$expected"
           if unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -E '(^|/)\.env($|\.)'; then
