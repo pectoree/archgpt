@@ -79,7 +79,7 @@ test("duplicate ID is rejected", async () => {
 });
 
 test("relay allowlist contains inspection tools only", () => {
-  for (const tool of ["rp_sftp_status", "rp_sftp_source_sync", "rp_sftp_log_tail", "file_read", "textdraw_list", "textdraw_preview", "textdraw_screenshot", "txd_scan", "txd_open", "txd_texture", "model_scan", "model_preview"]) {
+  for (const tool of ["rp_sftp_status", "rp_sftp_source_sync", "rp_sftp_log_tail", "file_read", "textdraw_list", "textdraw_preview", "textdraw_screenshot", "txd_scan", "txd_open", "model_scan", "model_preview"]) {
     assert.ok(ALLOWED_TOOLS.has(tool), tool + " should be allowed");
     assert.doesNotThrow(() => assertAllowedTool(tool));
   }
@@ -87,7 +87,7 @@ test("relay allowlist contains inspection tools only", () => {
     "rp_deploy_arch_amx", "compile_and_load_pawn", "compile_pawn", "rcon_command",
     "file_write", "file_edit", "file_convert_encoding", "textdraw_create", "textdraw_update",
     "textdraw_delete", "textdraw_import", "textdraw_export", "txd_import_texture",
-    "txd_export_texture", "txd_save", "manage_server", "player_action", "install_plugin",
+    "txd_export_texture", "txd_texture", "txd_save", "manage_server", "player_action", "install_plugin",
     "install_include", "inject_code", "update_mcp_server", "update_file_tools",
   ]) {
     assert.ok(!ALLOWED_TOOLS.has(tool), tool + " must remain blocked");
@@ -109,6 +109,8 @@ test("sensitive args are rejected before they can enter a commit", () => {
   assert.doesNotThrow(() => assertSafeArgs({ project: "default", overlay: true }));
   assert.throws(() => assertSafeArgs({ address: "127.0.0.1:7777" }), /host\/address/);
   assert.throws(() => assertSafeArgs({ host: "example.com" }), /host\/address/);
+  assert.throws(() => assertSafeArgs({ create: true }), /Pembuatan workspace/);
+  assert.throws(() => assertSafeArgs({ serve: true }), /Preview server/);
 });
 
 test("secrets are not written into result.md", async () => {
