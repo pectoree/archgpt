@@ -83,7 +83,7 @@ jobs:
           const commits = JSON.parse(process.env.COMMITS_JSON || "[]");
           if (commits.length !== 1) throw new Error("Relay hanya menerima satu commit per perintah.");
           const changed = execFileSync("git", ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", process.env.GITHUB_SHA], { encoding: "utf8" })
-            .split("\\n").filter(Boolean).sort();
+            .split("\n").filter(Boolean).sort();
           if (changed.length !== 1 || changed[0] !== ".archantum/command.json") {
             throw new Error("Push relay harus hanya mengubah .archantum/command.json.");
           }
