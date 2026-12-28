@@ -1556,7 +1556,7 @@ server.tool(
       }
       ensureRoot();
       const started = await textdraw.startPreviewServer(project || 'default', port);
-      const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\\/$/, '');
+      const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, '');
       const pathSecret = process.env.MCP_PATH_SECRET;
       const remoteUrl = publicOrigin && pathSecret ? `${publicOrigin}/textdraw/${pathSecret}/` : null;
       return {
