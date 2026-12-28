@@ -1,7 +1,5 @@
 {
-  "id": "textdraw-persist-live-001",
-  "tool": "textdraw_list",
-  "args": {
-    "project": "hud"
-  }
+  "id": "storage-audit-001",
+  "tool": "rp_sftp_status",
+  "args": {}
 }
