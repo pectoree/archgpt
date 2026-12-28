@@ -1,10 +1,15 @@
 {
-  "id": "source-read-arch-001",
-  "tool": "file_read",
+  "id": "source-includes-001",
+  "tool": "file_grep",
   "args": {
-    "path": "/home/container/artifacts/source/gamemodes/arch.pwn",
-    "limit": 280,
-    "maxCharacters": 26000,
-    "lineNumbers": true
+    "pattern": "^\\s*#include",
+    "paths": [
+      "/home/container/artifacts/source/gamemodes"
+    ],
+    "outputMode": "content",
+    "maxMatches": 250,
+    "contextBefore": 0,
+    "contextAfter": 0,
+    "caseSensitive": false
   }
 }
