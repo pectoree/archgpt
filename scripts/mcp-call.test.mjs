@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { ALLOWED_TOOLS, assertAllowedTool, assertSafeArgs, assertUniqueId, callMcpTool, writeResult } from "./mcp-call.mjs";
 import { createHash } from "node:crypto";
+import { parseBearer, secretFingerprint } from "./auth.mjs";
 
 const PNG = Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0]);
 const KEY = "mock-api-key-never-log";
@@ -109,4 +110,22 @@ test("secrets are not written into result.md", async () => {
     assert.ok(!md.includes("private-test-marker"));
     assert.match(md, /REDACTED/);
   } finally { mock.server.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+
+test("Bearer parser accepts standard Authorization header and classifies missing or malformed headers", () => {
+  assert.deepEqual(parseBearer("Bearer " + KEY), { status: "present", token: KEY });
+  assert.deepEqual(parseBearer("bearer\\t" + KEY), { status: "present", token: KEY });
+  assert.deepEqual(parseBearer(""), { status: "missing", token: "" });
+  assert.deepEqual(parseBearer(undefined), { status: "missing", token: "" });
+  assert.deepEqual(parseBearer("Basic " + KEY), { status: "format", token: "" });
+  assert.deepEqual(parseBearer("Bearer"), { status: "format", token: "" });
+});
+
+test("Bearer fingerprint is stable and never returns the original value", () => {
+  const fingerprint = secretFingerprint(KEY);
+  assert.equal(fingerprint, createHash("sha256").update(KEY, "utf8").digest("hex").slice(0, 8));
+  assert.equal(fingerprint.length, 8);
+  assert.notEqual(fingerprint, KEY);
+  assert.equal(secretFingerprint(""), "unavailable");
 });
