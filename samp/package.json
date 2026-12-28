@@ -20,7 +20,7 @@
     "lint": "eslint src",
     "deadcode": "node scripts/check-dead-methods.mjs",
     "prune": "ts-prune -e",
-    "check": "npm run lint && npm run deadcode && npm run prune && npm run build && npm run test:model && npm run test:txd && npm run test:txd-quality && npm run test:textdraw && npm run test:rp-sftp && npm run test:github-source,
+    "check": "npm run lint && npm run deadcode && npm run prune && npm run build && npm run test:model && npm run test:txd && npm run test:txd-quality && npm run test:textdraw && npm run test:rp-sftp && npm run test:github-source",
     "demo:textdraw": "node scripts/textdraw-demo.mjs",
     "demo:model": "node scripts/model-demo.mjs",
     "demo:txd": "node scripts/txd-demo.mjs",
