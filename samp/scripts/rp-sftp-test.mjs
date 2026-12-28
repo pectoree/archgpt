@@ -12,10 +12,11 @@ const required = [
   "localSourceRoot: SOURCE_DIR",
   "entryPointSha256: entry.sha256",
   "server.tool(\n    'rp_sftp_status'",
-  "server.tool(\n    'rp_deploy_arch_amx'",
   "server.tool(\n    'rp_sftp_log_tail'",
   "RP_SFTP_HOST_FINGERPRINT",
   "RP_SFTP_KNOWN_HOSTS",
+  "knownHosts.split(/\\r?\\n/)",
+  "trimmed.split(/\\s+/)",
   "RP_SFTP_USERNAME?.trim()",
   "resolveHostFingerprints(host, port)",
   "hostVerifier:",
@@ -25,10 +26,6 @@ const required = [
   "split(',').map(fingerprintValue)",
   "(entry.attrs.mode & 0o170000) === 0o040000",
   "createHash('sha256')",
-  "backups/arch-",
-  ".arch.amx.uploading-",
-  "replaceRemote(sftp, temporary, target, rollback)",
-  "confirm: z.literal(true)",
   "manual_panel_only",
 ];
 
@@ -38,5 +35,7 @@ for (const fragment of required) {
 
 assert.ok(!source.includes('process.env.RP_SFTP_PASSWORD ||'), 'SFTP password must never have an insecure fallback.');
 assert.ok(!source.includes('client.connect({ host, port, username, password, hostVerifier: () => true'), 'Host-key verification must not be bypassed.');
+assert.ok(!source.includes("server.tool(\\n    'rp_deploy_arch_amx'"), 'Direct production deploy tool must not be registered in MCP.');
+assert.ok(!source.includes('rp_deploy_arch_amx'), 'Direct production deploy implementation must be removed.');
 
-console.log(`RP SFTP contract tests passed (${required.length} safety checks).`);
+console.log(`RP SFTP read-only contract tests passed (${required.length + 2} safety checks).`);
