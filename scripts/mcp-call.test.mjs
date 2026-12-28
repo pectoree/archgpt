@@ -107,6 +107,8 @@ test("sensitive args are rejected before they can enter a commit", () => {
   assert.throws(() => assertSafeArgs({ access_token: "short" }), /Field sensitif/);
   assert.throws(() => assertSafeArgs({ nested: { access_token: "must-not-commit" } }), /Field sensitif/);
   assert.doesNotThrow(() => assertSafeArgs({ project: "default", overlay: true }));
+  assert.throws(() => assertSafeArgs({ address: "127.0.0.1:7777" }), /host\/address/);
+  assert.throws(() => assertSafeArgs({ host: "example.com" }), /host\/address/);
 });
 
 test("secrets are not written into result.md", async () => {
@@ -143,4 +145,13 @@ test("Bearer fingerprint is stable and never returns the original value", () => 
   assert.equal(fingerprint.length, 8);
   assert.notEqual(fingerprint, KEY);
   assert.equal(secretFingerprint(""), "unavailable");
+});
+
+
+test("set_server_root is confined to the synchronized Pawn source mirror", async () => {
+  const source = await readFile(new URL("../samp/src/index.ts", import.meta.url), "utf8");
+  assert.match(source, /realpath\(requestedRoot\)/);
+  assert.match(source, /realpath\(allowedRoot\)/);
+  assert.match(source, /only boleh menunjuk ke mirror Pawn hasil rp_sftp_source_sync/);
+  assert.match(source, /arbitrary filesystem roots are blocked/);
 });
