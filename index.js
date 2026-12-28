@@ -232,29 +232,10 @@ function startPublicProxy() {
         res.end("Not Found");
         return;
       }
-      const relayAuth = req.headers.authorization || "";
-      const bearer = parseBearer(relayAuth);
-      const receivedFingerprint = secretFingerprint(bearer.token);
-      const expectedFingerprint = secretFingerprint(MCP_API_KEY);
-
-      if (bearer.status === "missing") {
-        console.warn("[Archantum MCP] Auth rejected: gate=bearer-missing endpoint=secret-path authorization=absent receivedFingerprint=unavailable.");
-        res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "Unauthorized" }));
-        return;
-      }
-      if (bearer.status === "format") {
-        console.warn("[Archantum MCP] Auth rejected: gate=bearer-format endpoint=secret-path authorization=present receivedFingerprint=unavailable.");
-        res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "Unauthorized" }));
-        return;
-      }
-      if (!safeEqual(bearer.token, MCP_API_KEY)) {
-        console.warn(`[Archantum MCP] Auth rejected: gate=bearer-mismatch endpoint=secret-path authorization=present expectedFingerprint=${expectedFingerprint} receivedFingerprint=${receivedFingerprint}.`);
-        res.writeHead(401, { "www-authenticate": "Bearer", "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "Unauthorized" }));
-        return;
-      }
+      // ChatGPT's "No Authentication" connection mode does not send an
+      // Authorization header. The high-entropy path secret is the credential
+      // for this dedicated connector route; the legacy /mcp route below
+      // continues to require MCP_API_KEY as a Bearer token.
       req.url = MCP_PATH + url.search;
       proxyToGateway(req, res);
       return;
@@ -406,7 +387,7 @@ async function start() {
   publicServer = await startPublicProxy();
   console.log("[Archantum MCP] Gateway HTTPS proxy aktif.");
   console.log("[Archantum MCP] Legacy endpoint /mcp: Bearer authentication.");
-  console.log("[Archantum MCP] Connector endpoint /mcp/<secret>: path authentication.");
+  console.log("[Archantum MCP] Connector endpoint /mcp/<secret>: path-secret authentication (no Bearer header required).");
   console.log("[Archantum MCP] Path /mcp polos dan path secret salah mengembalikan 404.");
 
   if (process.env.CLOUDFLARE_TUNNEL === "off") {
