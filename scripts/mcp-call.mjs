@@ -28,6 +28,7 @@ export function assertSafeArgs(args) {
     if (value && typeof value === "object") {
       for (const [key, item] of Object.entries(value)) {
         if (SECRET_KEY.test(key)) throw new Error("Field sensitif tidak boleh dimasukkan ke command commit: " + at + "." + key);
+        if (["address", "host"].includes(key.toLowerCase())) throw new Error("Override host/address tidak diizinkan oleh relay: " + at + "." + key);
         walk(item, at + "." + key);
       }
     }
