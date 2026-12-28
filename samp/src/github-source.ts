@@ -74,10 +74,10 @@ export function selectPawnSourceFiles(tree: GitTreeEntry[]): SourceFile[] {
   return selected;
 }
 
-async function responseJson(response: Response, label: string): Promise<any> {
+async function responseJson<T>(response: Response, label: string): Promise<T> {
   if (!response.ok) throw new Error('GitHub source ' + label + ' gagal: HTTP ' + response.status);
   try {
-    return await response.json();
+    return await response.json() as T;
   } catch {
     throw new Error('Respons GitHub source ' + label + ' bukan JSON yang valid.');
   }
@@ -96,7 +96,9 @@ async function runPool<T>(
       await task(items[index]);
     }
   });
-  await Promise.all(workers);
+  const results = await Promise.allSettled(workers);
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed?.status === 'rejected') throw failed.reason;
 }
 
 export async function syncGithubPawnSource(options: SyncOptions = {}) {
@@ -123,7 +125,7 @@ export async function syncGithubPawnSource(options: SyncOptions = {}) {
     apiBase + '/commits/' + encodeURIComponent(ref),
     { headers, signal: AbortSignal.timeout(30000) },
   );
-  const commit = await responseJson(commitResponse, 'commit');
+  const commit = await responseJson<{ sha?: string; commit?: { tree?: { sha?: string } } }>(commitResponse, 'commit');
   const commitSha = String(commit.sha ?? '');
   const treeSha = String(commit.commit?.tree?.sha ?? '');
   if (!SHA_PATTERN.test(commitSha) || !SHA_PATTERN.test(treeSha)) {
@@ -134,7 +136,7 @@ export async function syncGithubPawnSource(options: SyncOptions = {}) {
     apiBase + '/git/trees/' + treeSha + '?recursive=1',
     { headers, signal: AbortSignal.timeout(30000) },
   );
-  const treeData = await responseJson(treeResponse, 'tree');
+  const treeData = await responseJson<{ truncated?: boolean; tree?: GitTreeEntry[] }>(treeResponse, 'tree');
   if (treeData.truncated === true) throw new Error('GitHub tree terpotong; source mirror dibatalkan.');
   if (!Array.isArray(treeData.tree)) throw new Error('GitHub tree tidak memiliki daftar file yang valid.');
 
@@ -145,7 +147,7 @@ export async function syncGithubPawnSource(options: SyncOptions = {}) {
   await rm(staging, { recursive: true, force: true });
   await mkdir(staging, { recursive: true });
 
-  const manifest: Array<{ path: string; size: number; sha256: string }> = [];
+  const manifest: Array<{ path: string; size: number; sha256: string; gitBlobSha: string }> = [];
   try {
     await runPool(files, DOWNLOAD_CONCURRENCY, async (file) => {
       const urlPath = file.path.split('/').map(encodeURIComponent).join('/');
@@ -170,13 +172,13 @@ export async function syncGithubPawnSource(options: SyncOptions = {}) {
     const entry = manifest.find((item) => item.path === 'gamemodes/arch.pwn');
     if (!entry) throw new Error('gamemodes/arch.pwn tidak berhasil disinkronkan.');
 
-    const previous = path.join(artifactDir, 'source.previous-' + Date.now());
+    const previous = path.join(artifactDir, 'source.previous-' + randomUUID());
     let hadPrevious = false;
     try {
       await stat(sourceDir);
       hadPrevious = true;
-    } catch (error: any) {
-      if (error?.code !== 'ENOENT') throw error;
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
     }
     if (hadPrevious) await rename(sourceDir, previous);
     try {
