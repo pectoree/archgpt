@@ -187,7 +187,7 @@ test("file tools and TextDraw import normalize paths inside the source mirror", 
   const source = await readFile(new URL("../samp/src/index.ts", import.meta.url), "utf8");
   assert.match(source, /function resolveMirrorPath\(/);
   assert.match(source, /pathModule\.isAbsolute\(requested\) \? requested : pathModule\.join\(root, requested\)/);
-  assert.match(source, /Path \\$\{field\\} berada di luar source mirror yang diizinkan/);
+  assert.ok(source.includes("Path ${field} berada di luar source mirror yang diizinkan"));
   assert.match(source, /function normalizeMirrorFileArgs\(/);
   assert.match(source, /normalized\.paths = normalized\.paths\.map\(/);
   assert.match(source, /textdraw\.importFromScript\(project \|\| 'default', sourcePath/);
