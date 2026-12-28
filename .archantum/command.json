@@ -1,18 +1,5 @@
 {
-  "id": "textdraw-metrics-001",
-  "tool": "file_grep",
-  "args": {
-    "patterns": [
-      "(?i)TextDrawTextSize\\([^\\r\\n]*,\\s*-",
-      "(?i)TextDrawSetSelectable\\([^\\r\\n]*,\\s*1\\)",
-      "(?i)PlayerTextDrawSetSelectable\\([^\\r\\n]*,\\s*1\\)"
-    ],
-    "paths": [
-      "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAW.pwn",
-      "/home/container/artifacts/source/gamemodes/DATA/TEXTDRAWCLICK.pwn"
-    ],
-    "outputMode": "content",
-    "maxMatches": 200,
-    "caseSensitive": false
-  }
+  "id": "textdraw-list-001",
+  "tool": "textdraw_list",
+  "args": {}
 }
