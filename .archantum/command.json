@@ -1,5 +1,5 @@
 {
-  "id": "sftp-status-009",
-  "tool": "rp_sftp_status",
+  "id": "source-sync-001",
+  "tool": "rp_sftp_source_sync",
   "args": {}
 }
