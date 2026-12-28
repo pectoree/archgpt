@@ -8,6 +8,7 @@ on:
       - "index.js"
       - "scripts/**"
       - ".github/workflows/relay-tests.yml"
+      - ".github/workflows/archantum-relay.yml"
 
 permissions:
   contents: read
