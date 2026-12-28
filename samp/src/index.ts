@@ -23,6 +23,7 @@ import chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
 import { registerRpSftpTools } from './rp-sftp.js';
 import { registerGithubSourceTools } from './github-source.js';
+import { resolveMirrorPath } from './mirror-path.js';
 
 // dotenv quiet mode keeps JSON-RPC on stdout clean
 process.env.DOTENV_CONFIG_QUIET = 'true';
@@ -165,31 +166,13 @@ const ensureRoot = () => {
 // Preserves Windows-874 (Thai) and CRLF when reading/writing .pwn/.inc.
 // =====================================================================
 
-function resolveMirrorPath(input: unknown, field = "path"): string {
-  ensureRoot();
-  if (typeof input !== "string" || !input.trim()) {
-    throw new Error(`Argumen ${field} harus berupa path string yang tidak kosong.`);
-  }
-
-  const root = pathModule.resolve(pawn.serverRoot);
-  const requested = input.trim();
-  const resolved = pathModule.resolve(
-    pathModule.isAbsolute(requested) ? requested : pathModule.join(root, requested),
-  );
-  const relative = pathModule.relative(root, resolved);
-  if (relative === ".." || relative.startsWith(`..${pathModule.sep}`) || pathModule.isAbsolute(relative)) {
-    throw new Error(`Path ${field} berada di luar source mirror yang diizinkan.`);
-  }
-  return resolved;
-}
-
 function normalizeMirrorFileArgs(args: Record<string, unknown>): Record<string, unknown> {
   const normalized: Record<string, unknown> = { ...args };
   if (typeof normalized.path === "string") {
-    normalized.path = resolveMirrorPath(normalized.path, "path");
+    normalized.path = resolveMirrorPath(pawn.serverRoot, normalized.path, "path");
   }
   if (Array.isArray(normalized.paths)) {
-    normalized.paths = normalized.paths.map((item, index) => resolveMirrorPath(item, `paths[${index}]`));
+    normalized.paths = normalized.paths.map((item, index) => resolveMirrorPath(pawn.serverRoot, item, `paths[${index}]`));
   }
   return normalized;
 }
@@ -1323,7 +1306,7 @@ server.tool(
   async ({ project, path, mode }) => {
     try {
       ensureRoot();
-      const sourcePath = resolveMirrorPath(path, "path");
+      const sourcePath = resolveMirrorPath(pawn.serverRoot, path, "path");
       const result = await textdraw.importFromScript(project || 'default', sourcePath, mode === 'replace' ? 'replace' : 'merge');
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     } catch (error: any) {
