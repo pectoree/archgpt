@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { selectPawnSourceFiles, syncGithubPawnSource } from '../dist/github-source.js';
@@ -100,9 +100,7 @@ test('failed download never replaces the previously published source mirror', as
   const artifactDir = await mkdtemp(path.join(os.tmpdir(), 'github-source-keep-'));
   const sourceRoot = path.join(artifactDir, 'source');
   await mkdir(path.join(sourceRoot, 'gamemodes'), { recursive: true });
-  await import('node:fs/promises').then(({ writeFile }) =>
-    writeFile(path.join(sourceRoot, 'gamemodes', 'arch.pwn'), 'previous-good-source'),
-  );
+  await writeFile(path.join(sourceRoot, 'gamemodes', 'arch.pwn'), 'previous-good-source');
   const { fetchImpl } = mockFetch({ failPath: 'include/a_samp.inc' });
   try {
     await assert.rejects(() => syncGithubPawnSource({
