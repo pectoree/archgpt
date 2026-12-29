@@ -34,7 +34,7 @@ export function ngrokTunnelArgs(port) {
 
 export function ngrokOriginFromOutput(value) {
   const text = String(value ?? "");
-  const matches = text.match(/https:\/\/[a-z0-9.-]+\.ngrok-free\.(?:app|dev)\b/gi) || [];
+  const matches = text.match(/https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ngrok-free\.(?:app|dev)(?=[:/\s\x22\x27\\,}]|$)/gi) || [];
   for (const match of matches) {
     try {
       const parsed = new URL(match);
