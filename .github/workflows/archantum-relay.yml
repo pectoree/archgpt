@@ -31,6 +31,8 @@ on:
           - textdraw_import
           - textdraw_preview
           - textdraw_screenshot
+          - textdraw_create
+          - textdraw_update
           - txd_scan
           - txd_open
           - model_scan
