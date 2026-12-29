@@ -1,8 +1,11 @@
 {
-  "id": "textdraw-hud-render-20261229",
-  "tool": "textdraw_screenshot",
+  "id": "textdraw-hud-preview-20261229",
+  "tool": "textdraw_preview",
   "args": {
     "project": "hud",
-    "overlay": false
+    "serve": false,
+    "exportPng": false,
+    "inlineAssets": false,
+    "maxTextureSize": 128
   }
 }
