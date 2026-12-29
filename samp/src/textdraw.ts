@@ -2266,7 +2266,7 @@ function renderTextdraw(td) {
       mimg.title = (model.source || 'model ' + td.previewModel)
         + ' — drag to rotate (previewRot ' + previewRotOf(td).map(function (v) { return Math.round(v); }).join('/') + ')'
         + ', wheel to zoom (' + previewZoomOf(td).toFixed(2) + ')';
-      mimg.addEventListener('mousedown', function (event) { startModelOrbit(event, td); });
+      mimg.addEventListener('pointerdown', function (event) { startModelOrbit(event, td); });
       mimg.addEventListener('wheel', function (event) {
         event.preventDefault();
         orbitZoom(td, event.deltaY < 0 ? 1.12 : 1 / 1.12);
@@ -2663,13 +2663,16 @@ function renderModelPreview(td) {
 /* Left-drag rotates the model (rx from vertical, rz from horizontal) — the same
    numbers TextDrawSetPreviewRot takes, so what you see is what the client gets. */
 function startModelOrbit(event, td) {
-  if (!SERVER_MODE) return;
+  if (!SERVER_MODE || (event.pointerType === 'mouse' && event.button !== 0)) return;
   event.preventDefault();
   event.stopPropagation();
+  var pointerId = event.pointerId;
   var startX = event.clientX, startY = event.clientY;
   var origin = previewRotOf(td);
   var lastSent = 0, pending = false;
+  try { stage.setPointerCapture(pointerId); } catch (error) {}
   var onMove = function (e) {
+    if (e.pointerId !== pointerId) return;
     var rot = origin.slice();
     rot[0] = Math.round((origin[0] + (e.clientY - startY) * 0.6) * 10) / 10;
     rot[2] = Math.round((origin[2] + (e.clientX - startX) * 0.6) * 10) / 10;
@@ -2681,14 +2684,18 @@ function startModelOrbit(event, td) {
     pending = false;
     renderModelPreview(td);
   };
-  var onUp = function () {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
+  var onEnd = function (e) {
+    if (e.pointerId !== pointerId) return;
+    stage.removeEventListener('pointermove', onMove);
+    stage.removeEventListener('pointerup', onEnd);
+    stage.removeEventListener('pointercancel', onEnd);
+    try { if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId); } catch (error) {}
     if (pending) renderModelPreview(td);
     renderProps();
   };
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  stage.addEventListener('pointermove', onMove);
+  stage.addEventListener('pointerup', onEnd);
+  stage.addEventListener('pointercancel', onEnd);
 }
 
 function orbitZoom(td, factor) {
