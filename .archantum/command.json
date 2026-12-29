@@ -1,8 +1,11 @@
 {
-  "id": "assistant-textdraw-readback-20261229",
-  "tool": "textdraw_list",
+  "id": "assistant-textdraw-preview-20261229",
+  "tool": "textdraw_preview",
   "args": {
     "project": "assistanttest",
-    "target": "all"
+    "serve": false,
+    "exportPng": false,
+    "inlineAssets": true,
+    "maxTextureSize": 128
   }
 }
