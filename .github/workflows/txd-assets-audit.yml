@@ -22,7 +22,10 @@ jobs:
           req = urllib.request.Request(api, headers={"Accept":"application/vnd.github+json","User-Agent":"txd-assets-audit"})
           with urllib.request.urlopen(req, timeout=60) as r:
               release = json.load(r)
-          expected = ["gta_int.zip", "player.img", "samp.zip", "SAMPCOL.img"]
+          expected = [
+              "gta_int.zip", "player.img", "samp.zip", "SAMPCOL.img",
+              "anim.img", "carrec.img", "cuts.img", "script.img", "scriptv1.img"
+          ]
           by_name = {a["name"]:a for a in release.get("assets", [])}
           missing = [n for n in expected if n not in by_name]
           if missing:
