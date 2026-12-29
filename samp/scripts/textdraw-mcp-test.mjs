@@ -19,6 +19,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { encodePng } from '../dist/txd.js';
 import { buildDff, buildTxd } from './dff-fixture.mjs';
+import chromium from '@sparticuz/chromium';
+import puppeteer from 'puppeteer-core';
 
 const repo = path.join(import.meta.dirname, '..');
 const artifactDir = path.join(repo, '.freebuff', 'textdraw-mcp-test-artifacts');
@@ -259,6 +261,155 @@ try {
         check('the page API returns the project', payload.textdraws.length === 3, `${payload.textdraws.length} textdraws`);
         check('sprite bytes are served from the sprites directory', asset.status === 200 && (await asset.arrayBuffer()).byteLength > 40, `HTTP ${asset.status}`);
         check('the sprite asset is the design-time image', payload.assets[SPRITE]?.source.includes('design override'), payload.assets[SPRITE]?.source ?? 'missing');
+
+        // ---- Real browser coverage: mobile touch, input focus, save/reload and conflicts ----
+        let browser;
+        try {
+            chromium.setGraphicsMode = false;
+            const useSystemChromium = Boolean(process.env.CHROMIUM_PATH);
+            const executablePath = process.env.CHROMIUM_PATH || await chromium.executablePath();
+            const args = useSystemChromium
+                ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+                : await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' });
+            browser = await puppeteer.launch({
+                args,
+                executablePath,
+                headless: 'shell',
+                defaultViewport: { width: 390, height: 844, deviceScaleFactor: 1 },
+                timeout: 30000,
+            });
+            const mobile = await browser.newPage();
+            await mobile.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+            await mobile.goto(base + '/', { waitUntil: 'networkidle0', timeout: 30000 });
+
+            const mobileLayout = await mobile.evaluate(() => {
+                const wrap = document.getElementById('stageWrap');
+                const outer = document.getElementById('stageOuter');
+                return {
+                    viewport: window.innerWidth,
+                    document: document.documentElement.scrollWidth,
+                    wrap: wrap?.clientWidth ?? 0,
+                    stage: outer?.getBoundingClientRect().width ?? 0,
+                    stageFirst: outer ? outer.getBoundingClientRect().top < (document.querySelector('main')?.getBoundingClientRect().top ?? Infinity) : false,
+                };
+            });
+            check('mobile editor fits a 390px viewport without horizontal overflow',
+                mobileLayout.document <= mobileLayout.viewport + 1 && mobileLayout.stage <= mobileLayout.wrap + 1,
+                JSON.stringify(mobileLayout));
+            check('mobile canvas is placed before the side panels',
+                mobileLayout.stageFirst, 'stage top ' + mobileLayout.stage);
+
+            const mobileData = await (await fetch(base + '/api/textdraws?project=test')).json();
+            const titleDef = mobileData.textdraws.find((td) => td.name === 'gHudTitle');
+            const titleSelector = titleDef ? '.td[data-id="' + titleDef.id + '"]' : '';
+            const titleNode = mobile.locator(titleSelector);
+            await titleNode.waitFor({ state: 'visible', timeout: 10000 });
+            const titleRect = await titleNode.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width, height: r.height };
+            });
+            await mobile.touchscreen.tap(titleRect.x, titleRect.y);
+            await mobile.waitForSelector('#props textarea', { timeout: 10000 });
+            const input = mobile.locator('#props textarea');
+            await input.click();
+            await mobile.keyboard.press('Control+A');
+            const typedText = 'Mobile TextDraw focus verified';
+            await mobile.keyboard.type(typedText, { delay: 8 });
+            const inputResult = await mobile.evaluate(() => ({
+                value: document.querySelector('#props textarea')?.value ?? '',
+                focused: document.activeElement === document.querySelector('#props textarea'),
+            }));
+            check('property textarea keeps focus while typing multiple characters',
+                inputResult.value === typedText && inputResult.focused, JSON.stringify(inputResult));
+
+            const dragStart = await mobile.locator(titleSelector).evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            });
+            const touch = await mobile.target().createCDPSession();
+            await touch.send('Input.dispatchTouchEvent', {
+                type: 'touchStart',
+                touchPoints: [{ x: dragStart.x, y: dragStart.y, id: 1 }],
+            });
+            await touch.send('Input.dispatchTouchEvent', {
+                type: 'touchMove',
+                touchPoints: [{ x: dragStart.x + 12, y: dragStart.y + 9, id: 1 }],
+            });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await touch.detach();
+            await mobile.waitForFunction(() => {
+                const button = document.getElementById('saveBtn');
+                return button && !button.disabled;
+            }, { timeout: 10000 }).catch(() => {});
+            await mobile.locator('#saveBtn').click();
+            await mobile.waitForFunction(
+                () => document.getElementById('status')?.textContent?.startsWith('saved '),
+                { timeout: 15000 },
+            ).catch(() => {});
+            const mobileSaved = await (await fetch(base + '/api/textdraws?project=test')).json();
+            const savedTitle = mobileSaved.textdraws.find((td) => td.id === titleDef.id);
+            check('mobile edit and touch drag are saved to the project',
+                savedTitle?.text === typedText && (savedTitle.x !== titleDef.x || savedTitle.y !== titleDef.y),
+                JSON.stringify({ before: { x: titleDef.x, y: titleDef.y }, after: { x: savedTitle?.x, y: savedTitle?.y }, text: savedTitle?.text }));
+
+            await mobile.setViewport({ width: 844, height: 390, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+            await mobile.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth + 1, { timeout: 5000 });
+            const landscapeFits = await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+            check('mobile landscape rotation recalculates without horizontal overflow', landscapeFits, '844x390');
+
+            await mobile.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+            await mobile.waitForFunction(() => document.documentElement.scrollWidth <= window.innerWidth + 1, { timeout: 5000 });
+            const desktopFits = await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+            check('desktop editor fits a 1280px viewport', desktopFits, '1280x800');
+
+            const baselineState = await (await fetch(base + '/api/state?project=test')).json();
+            const stalePayload = await (await fetch(base + '/api/textdraws?project=test')).json();
+            await call('textdraw_update', { project: 'test', textdraw: 'gBadge', text: 'EXTERNAL UPDATE KEPT' });
+            const staleResponse = await fetch(base + '/api/textdraws', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    project: 'test',
+                    textdraws: stalePayload.textdraws,
+                    expectedMtimeMs: baselineState.mtimeMs,
+                }),
+            });
+            const staleResult = await staleResponse.json();
+            const afterConflict = await (await fetch(base + '/api/textdraws?project=test')).json();
+            const badgeAfterConflict = afterConflict.textdraws.find((td) => td.name === 'gBadge');
+            check('stale editor Save is rejected with HTTP 409',
+                staleResponse.status === 409 && staleResult.conflict === true, 'HTTP ' + staleResponse.status);
+            check('concurrent MCP edit survives the rejected stale Save',
+                badgeAfterConflict?.text === 'EXTERNAL UPDATE KEPT', badgeAfterConflict?.text ?? 'missing');
+
+            await mobile.locator('#props textarea').fill('LOCAL UNSAVED CHANGE');
+            await call('textdraw_update', { project: 'test', textdraw: 'gBadge', text: 'LATEST EXTERNAL VALUE' });
+            await mobile.waitForFunction(
+                () => document.getElementById('status')?.textContent?.includes('another editor changed'),
+                { timeout: 7000 },
+            );
+            const conflictUi = await mobile.evaluate(() => ({
+                disabled: document.getElementById('saveBtn')?.disabled ?? false,
+                status: document.getElementById('status')?.textContent ?? '',
+            }));
+            check('editor detects external writes and disables conflicting Save',
+                conflictUi.disabled && conflictUi.status.includes('reload before saving'), JSON.stringify(conflictUi));
+            mobile.once('dialog', (dialog) => dialog.accept());
+            await mobile.locator('#resetBtn').click();
+            await mobile.waitForFunction(
+                () => document.getElementById('status')?.textContent === 'reloaded latest saved project',
+                { timeout: 10000 },
+            );
+            const reloadedBadge = await (await fetch(base + '/api/textdraws?project=test')).json();
+            check('Reload recovers the latest external project version',
+                reloadedBadge.textdraws.find((td) => td.name === 'gBadge')?.text === 'LATEST EXTERNAL VALUE',
+                'latest saved data is visible after discard/reload');
+            await mobile.close();
+        } catch (error) {
+            check('real browser mobile/desktop editor flow', false, error.message);
+        } finally {
+            if (browser) await browser.close().catch(() => {});
+        }
     }
 
     // ---- 3D models -------------------------------------------------------
