@@ -290,7 +290,9 @@ try {
                     document: document.documentElement.scrollWidth,
                     wrap: wrap?.clientWidth ?? 0,
                     stage: outer?.getBoundingClientRect().width ?? 0,
-                    stageFirst: outer ? outer.getBoundingClientRect().top < (document.querySelector('main')?.getBoundingClientRect().top ?? Infinity) : false,
+                    stageFirst: wrap && document.querySelector('main > .panel')
+                        ? wrap.getBoundingClientRect().top < document.querySelector('main > .panel').getBoundingClientRect().top
+                        : false,
                 };
             });
             check('mobile editor fits a 390px viewport without horizontal overflow',
@@ -382,6 +384,11 @@ try {
             check('concurrent MCP edit survives the rejected stale Save',
                 badgeAfterConflict?.text === 'EXTERNAL UPDATE KEPT', badgeAfterConflict?.text ?? 'missing');
 
+            await mobile.locator('#resetBtn').click();
+            await mobile.waitForFunction(
+                () => document.getElementById('status')?.textContent === 'reloaded latest saved project',
+                { timeout: 10000 },
+            );
             await mobile.locator('#props textarea').fill('LOCAL UNSAVED CHANGE');
             await call('textdraw_update', { project: 'test', textdraw: 'gBadge', text: 'LATEST EXTERNAL VALUE' });
             await mobile.waitForFunction(
