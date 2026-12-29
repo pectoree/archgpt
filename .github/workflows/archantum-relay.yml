@@ -91,6 +91,57 @@ jobs:
       - name: Run MCP relay mock tests
         run: node --test scripts/mcp-call.test.mjs
 
+      - name: Verify public TextDraw editor route (read-only)
+        env:
+          MCP_PUBLIC_ORIGIN: ${{ vars.MCP_ENDPOINT }}
+          MCP_PATH_SECRET: ${{ secrets.MCP_PATH_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { createHmac } from "node:crypto";
+          const originValue = process.env.MCP_PUBLIC_ORIGIN || "";
+          const pathSecret = process.env.MCP_PATH_SECRET || "";
+          if (!originValue || !pathSecret) {
+            throw new Error("Public TextDraw editor check requires MCP_ENDPOINT and MCP_PATH_SECRET.");
+          }
+          const origin = new URL(originValue);
+          if (origin.protocol !== "https:" || origin.pathname !== "/" || origin.search || origin.hash) {
+            throw new Error("MCP_ENDPOINT must be an HTTPS origin.");
+          }
+          const token = createHmac("sha256", pathSecret)
+            .update("archantum-textdraw-editor-v1", "utf8")
+            .digest("base64url");
+          const prefix = "/textdraw/" + token;
+          const options = { signal: AbortSignal.timeout(15000) };
+          const pageResponse = await fetch(origin.origin + prefix + "/", options);
+          if (!pageResponse.ok) {
+            throw new Error("Public TextDraw editor page returned HTTP " + pageResponse.status + ".");
+          }
+          const html = await pageResponse.text();
+          if (!html.includes("saveBtn") || !html.includes("api/textdraws")) {
+            throw new Error("Public TextDraw editor page is missing its editor/save interface.");
+          }
+          const dataResponse = await fetch(origin.origin + prefix + "/api/textdraws?project=hud", options);
+          if (!dataResponse.ok) {
+            throw new Error("Public TextDraw data API returned HTTP " + dataResponse.status + ".");
+          }
+          const data = await dataResponse.json();
+          if (data.project !== "hud" || !Array.isArray(data.textdraws)) {
+            throw new Error("Public TextDraw API returned an invalid HUD payload.");
+          }
+          const stateResponse = await fetch(origin.origin + prefix + "/api/state?project=hud", options);
+          if (!stateResponse.ok) {
+            throw new Error("Public TextDraw state API returned HTTP " + stateResponse.status + ".");
+          }
+          const state = await stateResponse.json();
+          if (!state.size || state.size <= 0) {
+            throw new Error("Public TextDraw HUD project is not persisted on disk.");
+          }
+          console.log("Public TextDraw editor verified: page HTTP " + pageResponse.status +
+            ", data API HTTP " + dataResponse.status +
+            ", persisted TextDraws " + data.textdraws.length +
+            ", project bytes " + state.size + ".");
+          NODE
+
       - name: Prepare one command
         env:
           EVENT_NAME: ${{ github.event_name }}
