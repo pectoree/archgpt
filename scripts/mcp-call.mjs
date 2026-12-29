@@ -8,7 +8,7 @@ export const ALLOWED_TOOLS = new Set([
   "rp_sftp_status", "rp_sftp_log_tail", "rp_github_source_sync", "set_server_root",
   "get_status", "get_players", "get_rules", "get_server_diagnostics",
   "file_read", "file_read_many", "file_grep", "file_search", "file_tree", "file_list",
-  "textdraw_list", "textdraw_import", "textdraw_preview", "textdraw_screenshot",
+  "textdraw_list", "textdraw_import", "textdraw_preview", "textdraw_screenshot", "textdraw_create", "textdraw_update",
   "txd_scan", "txd_open", "model_scan", "model_preview",
 ]);
 
@@ -17,6 +17,18 @@ const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 export function assertAllowedTool(tool) {
   if (!ALLOWED_TOOLS.has(tool)) throw new Error("Tool tidak diizinkan oleh relay: " + String(tool));
+}
+export function assertTextdrawMutationArgs(tool, args) {
+  if (tool !== "textdraw_create" && tool !== "textdraw_update") return;
+  if (args?.project !== "assistanttest") {
+    throw new Error("TextDraw mutation relay hanya boleh memakai project assistanttest.");
+  }
+  if (tool === "textdraw_create" && args?.name !== "AssistantProbe") {
+    throw new Error("TextDraw create relay hanya boleh membuat AssistantProbe.");
+  }
+  if (tool === "textdraw_update" && args?.textdraw !== "AssistantProbe") {
+    throw new Error("TextDraw update relay hanya boleh mengubah AssistantProbe.");
+  }
 }
 export function assertValidId(id) {
   if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error("ID tidak valid.");
@@ -84,6 +96,7 @@ async function post(endpoint, key, payload, session, timeout) {
 }
 export async function callMcpTool({ endpoint, apiKey, tool, args = {}, timeoutMs = 120000 }) {
   assertAllowedTool(tool);
+  assertTextdrawMutationArgs(tool, args);
   if (!endpoint || !apiKey) throw new Error("MCP_ENDPOINT dan MCP_API_KEY wajib tersedia.");
   const url = new URL(endpoint);
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) throw new Error("MCP_ENDPOINT harus HTTPS.");
@@ -149,6 +162,7 @@ async function main() {
   assertValidId(command.id);
   assertAllowedTool(command.tool);
   assertSafeArgs(command.args);
+  assertTextdrawMutationArgs(command.tool, command.args);
   const outputDir = path.join(options.output || ".archantum/results", command.id);
   const secrets = [process.env.MCP_API_KEY, process.env.MCP_PATH_SECRET, process.env.MCP_ENDPOINT];
   const apiKeyFingerprint = process.env.MCP_API_KEY
