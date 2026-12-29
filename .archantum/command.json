@@ -1,5 +1,28 @@
 {
-  "id": "textdraw-projects-list-20261229",
-  "tool": "textdraw_list",
-  "args": {}
+  "id": "assistant-textdraw-create-20261229",
+  "tool": "textdraw_create",
+  "args": {
+    "project": "assistanttest",
+    "name": "AssistantProbe",
+    "target": "global",
+    "text": "ARCHANTUM TEXTDRAW TEST",
+    "x": 320,
+    "y": 210,
+    "letterWidth": 0.32,
+    "letterHeight": 1.35,
+    "textSizeX": 500,
+    "textSizeY": 22,
+    "font": 1,
+    "alignment": 2,
+    "color": "0xF2B84BFF",
+    "boxColor": "0x00000000",
+    "background": "0x101820FF",
+    "shadow": 1,
+    "outline": 1,
+    "proportional": true,
+    "box": false,
+    "selectable": true,
+    "group": "assistant_test",
+    "note": "Temporary isolated editor verification item; not part of the production HUD."
+  }
 }
