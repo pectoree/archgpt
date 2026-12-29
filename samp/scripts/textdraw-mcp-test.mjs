@@ -312,9 +312,10 @@ try {
             });
             await mobile.touchscreen.tap(titleRect.x, titleRect.y);
             await mobile.waitForSelector('#props textarea', { timeout: 10000 });
-            const input = mobile.locator('#props textarea');
-            await input.click();
-            await mobile.keyboard.press('Control+A');
+            await mobile.click('#props textarea');
+            await mobile.keyboard.down('Control');
+            await mobile.keyboard.press('A');
+            await mobile.keyboard.up('Control');
             const typedText = 'Mobile TextDraw focus verified';
             await mobile.keyboard.type(typedText, { delay: 8 });
             const inputResult = await mobile.evaluate(() => ({
@@ -345,7 +346,7 @@ try {
                 const button = document.getElementById('saveBtn');
                 return button && !button.disabled;
             }, { timeout: 10000 }).catch(() => {});
-            await mobile.locator('#saveBtn').click();
+            await mobile.click('#saveBtn');
             await mobile.waitForFunction(
                 () => document.getElementById('status')?.textContent?.startsWith('saved '),
                 { timeout: 15000 },
@@ -386,12 +387,15 @@ try {
             check('concurrent MCP edit survives the rejected stale Save',
                 badgeAfterConflict?.text === 'EXTERNAL UPDATE KEPT', badgeAfterConflict?.text ?? 'missing');
 
-            await mobile.locator('#resetBtn').click();
+            await mobile.click('#resetBtn');
             await mobile.waitForFunction(
                 () => document.getElementById('status')?.textContent === 'reloaded latest saved project',
                 { timeout: 10000 },
             );
-            await mobile.locator('#props textarea').fill('LOCAL UNSAVED CHANGE');
+            await mobile.$eval('#props textarea', (el) => {
+                el.value = 'LOCAL UNSAVED CHANGE';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+            });
             await call('textdraw_update', { project: 'test', textdraw: 'gBadge', text: 'LATEST EXTERNAL VALUE' });
             await mobile.waitForFunction(
                 () => document.getElementById('status')?.textContent?.includes('another editor changed'),
@@ -404,7 +408,7 @@ try {
             check('editor detects external writes and disables conflicting Save',
                 conflictUi.disabled && conflictUi.status.includes('reload before saving'), JSON.stringify(conflictUi));
             mobile.once('dialog', (dialog) => dialog.accept());
-            await mobile.locator('#resetBtn').click();
+            await mobile.click('#resetBtn');
             await mobile.waitForFunction(
                 () => document.getElementById('status')?.textContent === 'reloaded latest saved project',
                 { timeout: 10000 },
