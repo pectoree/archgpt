@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import * as dotenv from 'dotenv';
 import { readFile, realpath } from 'fs/promises';
+import { createHmac } from 'node:crypto';
 import pathModule from 'node:path';
 import { SampClient } from './client.js';
 import { PawnManager } from './scripts.js';
@@ -160,6 +161,35 @@ const ensureRoot = () => {
         throw new Error("No SAMP server root set. Use 'set_server_root' first.");
     }
 };
+
+function textdrawAccessToken(secret: string): string {
+  return createHmac("sha256", secret)
+    .update("archantum-textdraw-editor-v1", "utf8")
+    .digest("base64url");
+}
+
+async function ensureTextdrawEditor(project: string): Promise<{ port: number; reused: boolean }> {
+  const portFile = process.env.TEXTDRAW_PREVIEW_PORT_FILE;
+  if (portFile) {
+    const existingPort = Number((await readFile(portFile, "utf8").catch(() => "")).trim());
+    if (Number.isInteger(existingPort) && existingPort > 0 && existingPort < 65536) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${existingPort}/`, {
+          signal: AbortSignal.timeout(1200),
+        });
+        if (response.ok) return { port: existingPort, reused: true };
+      } catch {
+        // A stale port file is ignored; a new server will replace it.
+      }
+    }
+  }
+  const requestedPort = Number(process.env.TEXTDRAW_PREVIEW_PORT || 7788);
+  const started = await textdraw.startPreviewServer(
+    project,
+    Number.isInteger(requestedPort) && requestedPort > 0 && requestedPort < 65536 ? requestedPort : 7788,
+  );
+  return { port: started.port, reused: false };
+}
 
 // =====================================================================
 // File Tools — delegated to the encoding-aware mcp-file-tools server.
@@ -1375,8 +1405,9 @@ server.tool(
       if (serve) {
         const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, '');
         const pathSecret = process.env.MCP_PATH_SECRET;
-        if (publicOrigin && pathSecret) {
-          lines.push(`Remote editor: ${publicOrigin}/textdraw/${pathSecret}/`);
+        const editorToken = pathSecret ? textdrawAccessToken(pathSecret) : '';
+        if (publicOrigin && editorToken) {
+          lines.push(`Remote editor: ${publicOrigin}/textdraw/${editorToken}/`);
         } else {
           lines.push('Remote editor URL belum tersedia; coba jalankan preview lagi setelah tunnel terhubung.');
         }
@@ -1558,7 +1589,8 @@ server.tool(
       const started = await textdraw.startPreviewServer(project || 'default', port);
       const publicOrigin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, '');
       const pathSecret = process.env.MCP_PATH_SECRET;
-      const remoteUrl = publicOrigin && pathSecret ? `${publicOrigin}/textdraw/${pathSecret}/` : null;
+      const editorToken = pathSecret ? textdrawAccessToken(pathSecret) : '';
+      const remoteUrl = publicOrigin && editorToken ? `${publicOrigin}/textdraw/${editorToken}/` : null;
       return {
         content: [{ type: "text" as const, text: `TextDraw editor ready:\n  Remote URL: ${remoteUrl || 'not available yet; retry after tunnel connects'}\n  Local URL: ${started.url}\n  Page: ${started.htmlPath}\nDrag TextDraws in the browser, then press Save. Changes are saved to the isolated TextDraw project JSON, not production Pawn source.` }]
       };
@@ -2001,6 +2033,15 @@ async function main() {
       const actualRoot = await resolveAllowedSourceRoot(root);
       await updateConnection(actualRoot);
       fileTools.setRoot(actualRoot);
+      if (process.env.TEXTDRAW_PREVIEW_PORT_FILE) {
+        try {
+          const project = process.env.TEXTDRAW_PROJECT?.trim() || "hud";
+          const editor = await ensureTextdrawEditor(project);
+          console.error(`[SAMP MCP] TextDraw editor ${editor.reused ? "reuse" : "started"}: project=${project}, port=${editor.port}.`);
+        } catch (error: any) {
+          console.error(`[SAMP MCP] TextDraw editor auto-start failed: ${error?.message || "unknown error"}`);
+        }
+      }
     } catch (error: any) {
       console.error(`[SAMP MCP] SAMP_SERVER_ROOT ditolak: ${error.message}`);
     }
