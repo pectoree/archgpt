@@ -1,17 +1,8 @@
 {
-  "id": "assistant-textdraw-update-20261229",
-  "tool": "textdraw_update",
+  "id": "assistant-textdraw-readback-20261229",
+  "tool": "textdraw_list",
   "args": {
     "project": "assistanttest",
-    "textdraw": "AssistantProbe",
-    "text": "ARCHANTUM SAVE TEST OK",
-    "x": 335,
-    "y": 225,
-    "letterWidth": 0.34,
-    "letterHeight": 1.45,
-    "color": "0x55DDAAFF",
-    "alignment": 2,
-    "outline": 2,
-    "shadow": 1
+    "target": "all"
   }
 }
