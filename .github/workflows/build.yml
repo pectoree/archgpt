@@ -8,6 +8,7 @@ on:
       - "samp/dist/**"
       - "package-lock.json"
       - "samp/package-lock.json"
+      - ".archantum/**"
   workflow_dispatch:
 
 permissions:
@@ -124,8 +125,58 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/textdraw/wrong-secret/")" = "404"
           editor_data="$(curl -fsS "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
           echo "$editor_data" | grep -F '"textdraws"'
-          save_result="$(curl -fsS -X POST -H 'content-type: application/json' --data '{"project":"hud","textdraws":[]}' "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
-          echo "$save_result" | grep -E '"count":[0-9]+'
+          save_payload='{"project":"hud","textdraws":[{"id":"ci_roundtrip_probe","name":"CiRoundtripProbe","target":"global","text":"SAVE_OK","x":123.25,"y":234.5,"letterWidth":0.2,"letterHeight":1,"textSizeX":400,"textSizeY":17,"font":1,"alignment":1,"color":"0xAABBCCFF","boxColor":"0x00000000","background":"0x00000000","shadow":1,"outline":1,"proportional":true,"box":false,"selectable":false}]}'
+          save_result="$(curl -fsS -X POST -H 'content-type: application/json' --data "$save_payload" "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
+          printf '%s' "$save_result" > "$RUNNER_TEMP/textdraw-save.json"
+          node --input-type=module - "$RUNNER_TEMP/textdraw-save.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const saved = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          if (saved.count !== 1 || !saved.saved || !saved.updatedAt) {
+            throw new Error("TextDraw save response did not confirm one persisted definition.");
+          }
+          NODE
+          reload_result="$(curl -fsS "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws?project=hud")"
+          printf '%s' "$reload_result" > "$RUNNER_TEMP/textdraw-reload.json"
+          node --input-type=module - "$RUNNER_TEMP/textdraw-reload.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const data = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          const item = data.textdraws?.find((entry) => entry.id === "ci_roundtrip_probe");
+          if (!item || item.text !== "SAVE_OK" || item.x !== 123.25 || item.y !== 234.5 || item.font !== 1) {
+            throw new Error("TextDraw reload did not return the saved values.");
+          }
+          NODE
+          update_payload='{"project":"hud","textdraws":[{"id":"ci_roundtrip_probe","name":"CiRoundtripProbe","target":"global","text":"SAVE_OK_EDITED","x":321.5,"y":123.25,"letterWidth":0.24,"letterHeight":1.1,"textSizeX":400,"textSizeY":17,"font":1,"alignment":2,"color":"0x11AAEEFF","boxColor":"0x00000000","background":"0x00000000","shadow":1,"outline":1,"proportional":true,"box":false,"selectable":false}]}'
+          update_result="$(curl -fsS -X POST -H 'content-type: application/json' --data "$update_payload" "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
+          printf '%s' "$update_result" > "$RUNNER_TEMP/textdraw-update.json"
+          node --input-type=module - "$RUNNER_TEMP/textdraw-update.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const updated = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          if (updated.count !== 1 || !updated.saved) {
+            throw new Error("TextDraw update did not replace the original definition.");
+          }
+          NODE
+          reload_updated="$(curl -fsS "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws?project=hud")"
+          printf '%s' "$reload_updated" > "$RUNNER_TEMP/textdraw-reload-updated.json"
+          node --input-type=module - "$RUNNER_TEMP/textdraw-reload-updated.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const data = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          const item = data.textdraws?.find((entry) => entry.id === "ci_roundtrip_probe");
+          if (!item || item.text !== "SAVE_OK_EDITED" || item.x !== 321.5 || item.y !== 123.25 || item.alignment !== 2) {
+            throw new Error("Edited TextDraw did not survive save and reload.");
+          }
+          if (data.textdraws.length !== 1) {
+            throw new Error("TextDraw save duplicated definitions instead of replacing by id.");
+          }
+          NODE
+          state_result="$(curl -fsS "http://127.0.0.1:$PORT/textdraw/$editor_token/api/state?project=hud")"
+          printf '%s' "$state_result" > "$RUNNER_TEMP/textdraw-state.json"
+          node --input-type=module - "$RUNNER_TEMP/textdraw-state.json" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
+          if (!state.size || state.size <= 0 || !state.mtimeMs) {
+            throw new Error("TextDraw project file state was not persisted.");
+          }
+          NODE
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/unknown")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/api/textdraws")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp")" = "404"
