@@ -64,7 +64,7 @@ function parseInternalMcpBody(body, contentType) {
   if (!body.trim()) return null;
   if (contentType.includes("text/event-stream")) {
     const messages = [];
-    for (const line of body.split(/\\r?\\n/)) {
+    for (const line of body.split(/\r?\n/)) {
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
       if (!data || data === "[DONE]") continue;
@@ -129,7 +129,7 @@ async function bootstrapInternalMcpSession() {
 }
 
 async function logTextDrawEditorUrl() {
-  const origin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\\/$/, "");
+  const origin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, "");
   if (!origin) return;
   const port = Number((await readFile(TEXTDRAW_PREVIEW_PORT_FILE, "utf8").catch(() => "")).trim());
   if (!Number.isInteger(port) || port < 1 || port > 65535) return;
