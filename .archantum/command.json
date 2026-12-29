@@ -1,8 +1,8 @@
 {
-  "id": "samp-log-tail-001",
-  "tool": "rp_sftp_log_tail",
+  "id": "textdraw-hud-audit-20261229",
+  "tool": "textdraw_list",
   "args": {
-    "file": "log.txt",
-    "bytes": 12000
+    "project": "hud",
+    "target": "all"
   }
 }
