@@ -1453,7 +1453,8 @@ export class TextdrawManager {
                 const body = await readBody(req);
                 const parsed = JSON.parse(body) as { project?: string; textdraws?: Record<string, unknown>[]; expectedMtimeMs?: number };
                 const project = slugifyId(parsed.project || this.previewProject);
-                if (!Array.isArray(parsed.textdraws)) {
+                const requestedTextdraws = parsed.textdraws;
+                if (!Array.isArray(requestedTextdraws)) {
                     send(400, JSON.stringify({ error: 'textdraws[] is required' }));
                     return;
                 }
@@ -1471,7 +1472,7 @@ export class TextdrawManager {
                     }
 
                     const loaded = await this.loadProject(project);
-                    const incoming = parsed.textdraws!.map((td) => hydrateDef(td, []));
+                    const incoming = requestedTextdraws.map((td) => hydrateDef(td, []));
                     const byId = new Map(incoming.map((td) => [td.id, td]));
                     const kept = loaded.textdraws.filter((td) => !byId.has(td.id));
                     loaded.textdraws = [...kept, ...incoming];
@@ -2889,6 +2890,7 @@ function poll() {
       return r.json();
     })
     .then(function (res) {
+      if (state.saving || state.reloading) return;
       var mtimeMs = Number(res.mtimeMs) || 0;
       if (!state.versionLoaded) {
         state.baseMtime = mtimeMs;
@@ -2944,7 +2946,8 @@ stage.addEventListener('pointerdown', function (event) {
     stage.removeEventListener('pointerup', onEnd);
     stage.removeEventListener('pointercancel', onEnd);
     try { if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId); } catch (error) {}
-    if (!moved) { render(); renderProps(); }
+    if (!moved) render();
+    renderProps();
   };
   stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerup', onEnd);
