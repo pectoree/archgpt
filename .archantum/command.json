@@ -1,9 +1,8 @@
 {
-  "id": "textdraw-preview-cache-inspect-20261229",
-  "tool": "file_list",
+  "id": "textdraw-hud-public-check-20261229",
+  "tool": "textdraw_list",
   "args": {
-    "path": ".samp-mcp/textdraw-preview",
-    "sortBy": "size",
-    "reverse": true
+    "project": "hud",
+    "target": "all"
   }
 }
