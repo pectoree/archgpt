@@ -1603,7 +1603,7 @@ function renderPreviewHtml(payload) {
 <style>
 :root { color-scheme: dark; --bg:#0b0f14; --panel:#141b23; --panel2:#1b2530; --line:#26313d; --text:#e6edf3; --dim:#8b9aa8; --accent:#39c07a; --warn:#e0a83a; --err:#e05a5a; }
 * { box-sizing: border-box; }
-body { margin:0; font:13px/1.45 "Segoe UI", Tahoma, sans-serif; background:var(--bg); color:var(--text); }
+body { margin:0; min-width:0; overflow-x:hidden; font:13px/1.45 "Segoe UI", Tahoma, sans-serif; background:var(--bg); color:var(--text); }
 header { display:flex; align-items:center; gap:16px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; }
 header h1 { font-size:15px; margin:0; font-weight:600; }
 header .sub { color:var(--dim); font-size:12px; }
@@ -1614,7 +1614,8 @@ button { cursor:pointer; }
 button:hover { border-color:var(--accent); }
 button.primary { background:var(--accent); color:#04140b; border-color:var(--accent); font-weight:600; }
 button:disabled { opacity:.45; cursor:default; }
-main { display:grid; grid-template-columns:260px 1fr 300px; gap:12px; padding:12px; align-items:start; }
+main { display:grid; grid-template-columns:260px minmax(0, 1fr) 300px; gap:12px; padding:12px; align-items:start; min-width:0; }
+main > * { min-width:0; }
 @media (max-width:1100px) { main { grid-template-columns:1fr; } }
 .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; }
 .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 8px; }
@@ -1625,15 +1626,15 @@ main { display:grid; grid-template-columns:260px 1fr 300px; gap:12px; padding:12
 .row .sw { width:8px; height:8px; border-radius:2px; background:#4a5967; flex:none; }
 .row .nm { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .row .badge { font-size:10px; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:0 4px; }
-#stageWrap { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; overflow:auto; }
+#stageWrap { width:100%; min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; overflow:auto; overscroll-behavior:contain; }
 #stageOuter { position:relative; margin:0 auto; }
-#stage { position:relative; transform-origin:top left; background:#10161d; overflow:hidden; }
+#stage { position:relative; transform-origin:top left; background:#10161d; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; }
 #stage.ocean { background:linear-gradient(#0d1b2a, #08131d 60%, #05090d); }
 #stage.checker { background-image:linear-gradient(45deg,#1b2530 25%,transparent 25%),linear-gradient(-45deg,#1b2530 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1b2530 75%),linear-gradient(-45deg,transparent 75%,#1b2530 75%); background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; }
 #grid { position:absolute; inset:0; pointer-events:none; display:none; }
 #grid.on { display:block; }
 #grid i { position:absolute; background:#ffffff14; }
-.td { position:absolute; white-space:pre; }
+.td { position:absolute; white-space:pre; touch-action:none; user-select:none; -webkit-user-select:none; }
 .td.hidden { display:none; }
 .td .sprite { display:block; }
 .td .ph { display:flex; align-items:center; justify-content:center; font-size:9px; color:#ffd479; border:1px dashed #ffd479; text-align:center; overflow:hidden; }
@@ -1650,6 +1651,19 @@ main { display:grid; grid-template-columns:260px 1fr 300px; gap:12px; padding:12
 .status.ok { color:var(--accent); }
 footer { color:var(--dim); font-size:11px; padding:0 16px 20px; }
 code { background:var(--panel2); padding:1px 4px; border-radius:4px; }
+@media (max-width:760px) {
+  header { gap:8px; padding:8px; }
+  header h1 { width:100%; }
+  header .spacer { display:none; }
+  header label.sub { display:flex; align-items:center; gap:6px; }
+  #zoom { width:96px; }
+  main { display:flex; flex-direction:column; gap:8px; padding:8px; }
+  #stageWrap { order:-1; padding:8px; }
+  #list { max-height:32vh; }
+  #warnings { max-height:16vh; overflow:auto; }
+  .field { grid-template-columns:84px minmax(0,1fr); }
+  footer { padding:0 8px 16px; }
+}
 </style>
 </head>
 <body>
@@ -1688,7 +1702,7 @@ code { background:var(--panel2); padding:1px 4px; border-radius:4px; }
   </section>
   <section id="stageWrap">
     <div id="stageOuter"><div id="stage" class="ocean"><div id="grid"></div></div></div>
-    <div class="status" id="tip">Drag a textdraw to move it (arrow keys nudge by 0.5 units, shift = 0.1). Click the list to select.</div>
+    <div class="status" id="tip">Drag a textdraw with mouse or touch to move it. Arrow keys nudge by 0.5 units (shift = 0.1).</div>
   </section>
   <section class="panel">
     <h2>Properties</h2>
@@ -2097,7 +2111,7 @@ function renderTextdraw(td) {
       mimg.title = (model.source || 'model ' + td.previewModel)
         + ' — drag to rotate (previewRot ' + previewRotOf(td).map(function (v) { return Math.round(v); }).join('/') + ')'
         + ', wheel to zoom (' + previewZoomOf(td).toFixed(2) + ')';
-      mimg.addEventListener('mousedown', function (event) { startModelOrbit(event, td); });
+      mimg.addEventListener('pointerdown', function (event) { startModelOrbit(event, td); });
       mimg.addEventListener('wheel', function (event) {
         event.preventDefault();
         orbitZoom(td, event.deltaY < 0 ? 1.12 : 1 / 1.12);
@@ -2202,7 +2216,12 @@ function gridHeight() { return nums(METRICS.baseHeight) || 448; }
 function stageScale() {
   var res = document.getElementById('res').value.split('x');
   var zoom = parseInt(document.getElementById('zoom').value, 10) / 100;
-  return { x: (parseInt(res[0], 10) / 640) * zoom, y: (parseInt(res[1], 10) / gridHeight()) * zoom };
+  var resolutionX = parseInt(res[0], 10) / 640;
+  var resolutionY = parseInt(res[1], 10) / gridHeight();
+  var wrap = document.getElementById('stageWrap');
+  var availableWidth = Math.max(1, (wrap ? wrap.clientWidth : 660) - 20);
+  var fit = Math.min(1, availableWidth / (640 * resolutionX));
+  return { x: resolutionX * fit * zoom, y: resolutionY * fit * zoom };
 }
 
 function applyViewport() {
@@ -2489,13 +2508,16 @@ function renderModelPreview(td) {
 /* Left-drag rotates the model (rx from vertical, rz from horizontal) — the same
    numbers TextDrawSetPreviewRot takes, so what you see is what the client gets. */
 function startModelOrbit(event, td) {
-  if (!SERVER_MODE) return;
+  if (!SERVER_MODE || (event.pointerType === 'mouse' && event.button !== 0)) return;
   event.preventDefault();
   event.stopPropagation();
+  var pointerId = event.pointerId;
   var startX = event.clientX, startY = event.clientY;
   var origin = previewRotOf(td);
   var lastSent = 0, pending = false;
+  try { stage.setPointerCapture(pointerId); } catch (error) {}
   var onMove = function (e) {
+    if (e.pointerId !== pointerId) return;
     var rot = origin.slice();
     rot[0] = Math.round((origin[0] + (e.clientY - startY) * 0.6) * 10) / 10;
     rot[2] = Math.round((origin[2] + (e.clientX - startX) * 0.6) * 10) / 10;
@@ -2507,14 +2529,18 @@ function startModelOrbit(event, td) {
     pending = false;
     renderModelPreview(td);
   };
-  var onUp = function () {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
+  var onEnd = function (e) {
+    if (e.pointerId !== pointerId) return;
+    stage.removeEventListener('pointermove', onMove);
+    stage.removeEventListener('pointerup', onEnd);
+    stage.removeEventListener('pointercancel', onEnd);
+    try { if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId); } catch (error) {}
     if (pending) renderModelPreview(td);
     renderProps();
   };
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  stage.addEventListener('pointermove', onMove);
+  stage.addEventListener('pointerup', onEnd);
+  stage.addEventListener('pointercancel', onEnd);
 }
 
 function orbitZoom(td, factor) {
@@ -2595,18 +2621,23 @@ function poll() {
 }
 
 /* Drag to move the selected textdraw. */
-stage.addEventListener('mousedown', function (event) {
+stage.addEventListener('pointerdown', function (event) {
+  if ((event.pointerType === 'mouse' && event.button !== 0) || event.isPrimary === false) return;
   var node = event.target.closest ? event.target.closest('.td') : null;
   if (!node) return;
   var id = node.dataset.id;
   var td = byId(id);
   if (!td) return;
   state.selected = id;
+  event.preventDefault();
+  var pointerId = event.pointerId;
   var scale = stageScale();
   var startX = event.clientX, startY = event.clientY;
   var origX = td.x, origY = td.y;
   var moved = false;
+  try { stage.setPointerCapture(pointerId); } catch (error) {}
   var onMove = function (e) {
+    if (e.pointerId !== pointerId) return;
     var dx = (e.clientX - startX) / scale.x;
     var dy = (e.clientY - startY) / scale.y;
     if (!moved && Math.abs(dx) + Math.abs(dy) < 1) return;
@@ -2616,13 +2647,17 @@ stage.addEventListener('mousedown', function (event) {
     markDirty();
     refreshCanvases();
   };
-  var onUp = function () {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
+  var onEnd = function (e) {
+    if (e.pointerId !== pointerId) return;
+    stage.removeEventListener('pointermove', onMove);
+    stage.removeEventListener('pointerup', onEnd);
+    stage.removeEventListener('pointercancel', onEnd);
+    try { if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId); } catch (error) {}
     if (!moved) { render(); renderProps(); }
   };
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  stage.addEventListener('pointermove', onMove);
+  stage.addEventListener('pointerup', onEnd);
+  stage.addEventListener('pointercancel', onEnd);
 });
 
 document.addEventListener('keydown', function (event) {
@@ -2642,6 +2677,7 @@ document.addEventListener('keydown', function (event) {
 document.getElementById('search').oninput = function () { render(); };
 document.getElementById('res').onchange = applyViewport;
 document.getElementById('zoom').oninput = applyViewport;
+window.addEventListener('resize', applyViewport);
 document.getElementById('gridBtn').onclick = function () { document.getElementById('grid').classList.toggle('on'); };
 document.getElementById('bg').onchange = function () {
   stage.className = document.getElementById('bg').value;
