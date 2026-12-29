@@ -85,7 +85,7 @@ jobs:
                               if len(row)!=32:
                                   valid=False
                                   break
-                              name=row[8:32].split(b"\\0",1)[0].decode("ascii","replace")
+                              name=row[8:32].split(bytes([0]),1)[0].decode("ascii","replace")
                               names.append(name)
                           report["directory_complete"]=valid and len(names)==count
                           report["txd_entries"]=[n for n in names if n.lower().endswith(".txd")]
