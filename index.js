@@ -89,8 +89,10 @@ async function postInternalMcp(payload, sessionId = "") {
   });
   const body = await response.text();
   if (!response.ok) throw new Error(`Internal MCP HTTP ${response.status}: ${body.slice(0, 300)}`);
+  const parsed = parseInternalMcpBody(body, response.headers.get("content-type") || "");
+  if (parsed?.error) throw new Error(`Internal MCP JSON-RPC ${parsed.error.code}: ${parsed.error.message || "request failed"}`);
   return {
-    payload: parseInternalMcpBody(body, response.headers.get("content-type") || ""),
+    payload: parsed,
     sessionId: response.headers.get("mcp-session-id") || sessionId,
   };
 }
@@ -126,6 +128,34 @@ async function bootstrapInternalMcpSession() {
   if (!internalMcpSession) throw new Error("internal MCP did not issue a stateful session");
   await postInternalMcp({ jsonrpc: "2.0", method: "notifications/initialized" }, internalMcpSession);
   return waitForTextDrawEditor();
+}
+
+async function keepEditorSessionAlive() {
+  if (!internalMcpSession || internalMcpKeepAliveInFlight || closing) return;
+  internalMcpKeepAliveInFlight = true;
+  const activeSession = internalMcpSession;
+  try {
+    const heartbeat = await postInternalMcp(
+      { jsonrpc: "2.0", id: ++internalMcpPingId, method: "ping" },
+      activeSession,
+    );
+    if (!heartbeat.payload?.result) throw new Error("internal MCP heartbeat returned no result");
+  } catch (error) {
+    const message = error?.message || "unknown error";
+    console.warn(`[Archantum MCP] TextDraw editor heartbeat failed: ${message}`);
+    if (activeSession === internalMcpSession && /HTTP 404|session not found/i.test(message)) {
+      internalMcpSession = "";
+      try {
+        const port = await bootstrapInternalMcpSession();
+        console.log(`[Archantum MCP] TextDraw editor session recovered on 127.0.0.1:${port}.`);
+        await logTextDrawEditorUrl();
+      } catch (recoveryError) {
+        console.error(`[Archantum MCP] TextDraw editor session recovery failed: ${recoveryError?.message || "unknown error"}`);
+      }
+    }
+  } finally {
+    internalMcpKeepAliveInFlight = false;
+  }
 }
 
 async function logTextDrawEditorUrl() {
@@ -379,6 +409,9 @@ let closing = false;
 let quickUrlPrinted = false;
 let internalMcpSession = "";
 let editorUrlLogged = "";
+let internalMcpKeepAliveTimer;
+let internalMcpKeepAliveInFlight = false;
+let internalMcpPingId = 1000;
 
 function startTunnelProcess(binary, args, mode) {
   return new Promise((resolve) => {
@@ -498,6 +531,8 @@ async function start() {
   try {
     const previewPort = await bootstrapInternalMcpSession();
     console.log(`[Archantum MCP] TextDraw editor server siap pada 127.0.0.1:${previewPort}.`);
+    internalMcpKeepAliveTimer = setInterval(() => void keepEditorSessionAlive(), 10 * 60 * 1000);
+    internalMcpKeepAliveTimer.unref();
   } catch (error) {
     console.warn(`[Archantum MCP] Auto-start editor TextDraw gagal: ${error?.message || "unknown error"}`);
   }
@@ -517,6 +552,7 @@ async function shutdown(signal) {
   closing = true;
   tunnelStopped = true;
   console.log(`[Archantum MCP] Menerima ${signal}; menutup layanan...`);
+  if (internalMcpKeepAliveTimer) clearInterval(internalMcpKeepAliveTimer);
   try { tunnelProcess?.kill("SIGTERM"); } catch {}
   try { publicServer?.close(); } catch {}
   if (internalMcpSession) {
