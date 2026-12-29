@@ -252,6 +252,10 @@ try {
         const payload = await (await fetch(`${base}/api/textdraws?project=test`)).json();
         const asset = await fetch(`${base}/assets/test__badge.png`);
         check('the served page is the editor', page.status === 200 && html.includes('Textdraws'), `${html.length} bytes`);
+        check('preview scales to fit narrow devices', html.includes('wrap.clientWidth') && html.includes('@media (max-width:760px)'), 'responsive stage + mobile layout');
+        check('preview recalculates after device rotation', html.includes("window.addEventListener('resize', applyViewport)"), 'resize handler');
+        check('TextDraw drag supports touch and mouse', html.includes("stage.addEventListener('pointerdown'") && html.includes("stage.addEventListener('pointercancel'"), 'Pointer Events');
+        check('font 5 model orbit supports touch and mouse', html.includes("mimg.addEventListener('pointerdown'") && html.includes("stage.addEventListener('pointermove'"), 'Pointer Events');
         check('the page API returns the project', payload.textdraws.length === 3, `${payload.textdraws.length} textdraws`);
         check('sprite bytes are served from the sprites directory', asset.status === 200 && (await asset.arrayBuffer()).byteLength > 40, `HTTP ${asset.status}`);
         check('the sprite asset is the design-time image', payload.assets[SPRITE]?.source.includes('design override'), payload.assets[SPRITE]?.source ?? 'missing');

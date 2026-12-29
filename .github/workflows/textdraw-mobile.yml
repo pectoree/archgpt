@@ -1,0 +1,40 @@
+name: TextDraw mobile editor checks
+
+on:
+  push:
+    branches:
+      - fix/textdraw-mobile
+    paths:
+      - "samp/src/textdraw.ts"
+      - "samp/scripts/textdraw-mcp-test.mjs"
+      - "samp/package.json"
+      - ".github/workflows/textdraw-mobile.yml"
+  pull_request:
+    branches:
+      - connect/host
+    paths:
+      - "samp/src/textdraw.ts"
+      - "samp/scripts/textdraw-mcp-test.mjs"
+      - "samp/package.json"
+      - ".github/workflows/textdraw-mobile.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "21.7.3"
+      - name: Install samp-mcp dependencies
+        run: npm install --prefix samp --no-audit --no-fund
+      - name: Lint and build TextDraw editor
+        run: |
+          npm --prefix samp run lint
+          npm --prefix samp run deadcode
+          npm --prefix samp run build
+      - name: Run TextDraw import, preview and editor tests
+        run: npm --prefix samp run test:textdraw
