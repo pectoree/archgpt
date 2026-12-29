@@ -392,6 +392,12 @@ try {
                 () => document.getElementById('status')?.textContent === 'reloaded latest saved project',
                 { timeout: 10000 },
             );
+            const reselect = await mobile.$eval(dragSurfaceSelector, (el) => {
+                const r = el.getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            });
+            await mobile.mouse.click(reselect.x, reselect.y);
+            await mobile.waitForSelector('#props textarea', { timeout: 10000 });
             await mobile.$eval('#props textarea', (el) => {
                 el.value = 'LOCAL UNSAVED CHANGE';
                 el.dispatchEvent(new Event('input', { bubbles: true }));
