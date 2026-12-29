@@ -76,11 +76,10 @@ jobs:
           export MCP_API_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
           export MCP_PATH_SECRET="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
           export CLOUDFLARE_TUNNEL=off
+          mkdir -p artifacts/source
           node index.js > "$RUNNER_TEMP/gateway.log" 2>&1 &
           pid=$!
-          preview_pid=""
           cleanup() {
-            if [ -n "$preview_pid" ]; then kill "$preview_pid" 2>/dev/null || true; wait "$preview_pid" 2>/dev/null || true; fi
             kill -TERM "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
             rm -f .cache/textdraw-preview-port
@@ -107,21 +106,26 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/health.json"
-          mkdir -p .cache
-          printf '39874\n' > .cache/textdraw-preview-port
-          node -e 'require("node:http").createServer((req,res)=>{if(req.method==="GET"){res.writeHead(200,{"content-type":"text/html"});res.end("<html><script>fetch(\"/api/textdraws\")</script></html>")}else{res.writeHead(200,{"content-type":"text/plain"});res.end("saved")}}).listen(39874,"127.0.0.1")' &
-          preview_pid=$!
-          preview_ready=0
-          for attempt in $(seq 1 10); do
-            if curl -fsS "http://127.0.0.1:39874/" >/dev/null; then preview_ready=1; break; fi
+          initialize_body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"editor-autostart-smoke","version":"1.0.0"}}}'
+          editor_init_status="$(curl -sS -o "$RUNNER_TEMP/editor-init.json" -w '%{http_code}' --max-time 25 -X POST -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-03-26' --data "$initialize_body" "http://127.0.0.1:$PORT/mcp/$MCP_PATH_SECRET" || true)"
+          if [ "$editor_init_status" != "200" ]; then echo "MCP initialize failed while bootstrapping the editor (HTTP $editor_init_status)"; cat "$RUNNER_TEMP/editor-init.json"; cat "$RUNNER_TEMP/gateway.log"; exit 1; fi
+          editor_ready=0
+          for attempt in $(seq 1 30); do
+            if [ -s .cache/textdraw-preview-port ]; then editor_ready=1; break; fi
             sleep 1
           done
-          test "$preview_ready" = "1"
-          editor_url="http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/"
+          test "$editor_ready" = "1"
+          preview_port="$(tr -d '\\r\\n' < .cache/textdraw-preview-port)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$preview_port/")" = "200"
+          editor_token="$(node --input-type=module -e 'import {createHmac} from "node:crypto"; process.stdout.write(createHmac("sha256", process.env.MCP_PATH_SECRET).update("archantum-textdraw-editor-v1", "utf8").digest("base64url"))')"
+          editor_url="http://127.0.0.1:$PORT/textdraw/$editor_token/"
           editor_html="$(curl -fsS "$editor_url")"
-          echo "$editor_html" | grep -F "/textdraw/$MCP_PATH_SECRET/api/textdraws"
+          echo "$editor_html" | grep -F "/textdraw/$editor_token/api/textdraws"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/textdraw/wrong-secret/")" = "404"
-          test "$(curl -fsS -X POST -H 'content-type: application/json' --data '{"textdraws":[]}' "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/api/textdraws")" = "saved"
+          editor_data="$(curl -fsS "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
+          echo "$editor_data" | grep -F '"textdraws"'
+          save_result="$(curl -fsS -X POST -H 'content-type: application/json' --data '{"project":"hud","textdraws":[]}' "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
+          echo "$save_result" | grep -F '"count":0'
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/unknown")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/api/textdraws")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp")" = "404"
