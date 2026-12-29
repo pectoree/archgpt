@@ -2371,7 +2371,12 @@ function gridHeight() { return nums(METRICS.baseHeight) || 448; }
 function stageScale() {
   var res = document.getElementById('res').value.split('x');
   var zoom = parseInt(document.getElementById('zoom').value, 10) / 100;
-  return { x: (parseInt(res[0], 10) / 640) * zoom, y: (parseInt(res[1], 10) / gridHeight()) * zoom };
+  var resolutionX = parseInt(res[0], 10) / 640;
+  var resolutionY = parseInt(res[1], 10) / gridHeight();
+  var wrap = document.getElementById('stageWrap');
+  var availableWidth = Math.max(1, (wrap ? wrap.clientWidth : 660) - 20);
+  var fit = Math.min(1, availableWidth / (640 * resolutionX));
+  return { x: resolutionX * fit * zoom, y: resolutionY * fit * zoom };
 }
 
 function applyViewport() {
@@ -2811,6 +2816,7 @@ document.addEventListener('keydown', function (event) {
 document.getElementById('search').oninput = function () { render(); };
 document.getElementById('res').onchange = applyViewport;
 document.getElementById('zoom').oninput = applyViewport;
+window.addEventListener('resize', applyViewport);
 document.getElementById('gridBtn').onclick = function () { document.getElementById('grid').classList.toggle('on'); };
 document.getElementById('bg').onchange = function () {
   stage.className = document.getElementById('bg').value;
