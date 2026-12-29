@@ -9,6 +9,10 @@ on:
       - "index.js"
       - "samp/src/index.ts"
       - "samp/src/textdraw.ts"
+      - "samp/src/client.ts"
+      - "samp/src/query-config.ts"
+      - "samp/scripts/client-test.mjs"
+      - "samp/scripts/query-config-test.mjs"
       - "samp/scripts/textdraw-mcp-test.mjs"
       - "samp/package.json"
       - ".github/workflows/build.yml"
@@ -47,5 +51,9 @@ jobs:
           npm --prefix samp run lint
           npm --prefix samp run deadcode
           npm --prefix samp run build
+      - name: Run query endpoint and UDP client regression tests
+        run: |
+          npm --prefix samp run test:query-config
+          npm --prefix samp run test:client
       - name: Run TextDraw import, preview and editor tests
         run: npm --prefix samp run test:textdraw
