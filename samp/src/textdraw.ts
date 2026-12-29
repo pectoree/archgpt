@@ -1451,25 +1451,58 @@ export class TextdrawManager {
             }
             if (req.method === 'POST' && url.pathname === '/api/textdraws') {
                 const body = await readBody(req);
-                const parsed = JSON.parse(body) as { project?: string; textdraws?: Record<string, unknown>[] };
+                const parsed = JSON.parse(body) as { project?: string; textdraws?: Record<string, unknown>[]; expectedMtimeMs?: number };
                 const project = slugifyId(parsed.project || this.previewProject);
-                if (!Array.isArray(parsed.textdraws)) {
+                const requestedTextdraws = parsed.textdraws;
+                if (!Array.isArray(requestedTextdraws)) {
                     send(400, JSON.stringify({ error: 'textdraws[] is required' }));
                     return;
                 }
-                const loaded = await this.loadProject(project);
-                const incoming = parsed.textdraws.map((td) => hydrateDef(td, []));
-                const byId = new Map(incoming.map((td) => [td.id, td]));
-                const kept = loaded.textdraws.filter((td) => !byId.has(td.id));
-                loaded.textdraws = [...kept, ...incoming];
-                for (const td of loaded.textdraws) {
-                    if (!td.id) td.id = slugifyId(td.name);
+                const saved = await withTextdrawSaveLock(project, async () => {
+                    const currentStat = await fs.stat(this.projectFile(project)).catch(() => null);
+                    const currentMtimeMs = currentStat ? currentStat.mtimeMs : 0;
+                    if (typeof parsed.expectedMtimeMs === 'number' &&
+                        Number.isFinite(parsed.expectedMtimeMs) &&
+                        parsed.expectedMtimeMs !== currentMtimeMs) {
+                        return {
+                            conflict: true as const,
+                            mtimeMs: currentMtimeMs,
+                            size: currentStat ? currentStat.size : 0,
+                        };
+                    }
+
+                    const loaded = await this.loadProject(project);
+                    const incoming = requestedTextdraws.map((td) => hydrateDef(td, []));
+                    const byId = new Map(incoming.map((td) => [td.id, td]));
+                    const kept = loaded.textdraws.filter((td) => !byId.has(td.id));
+                    loaded.textdraws = [...kept, ...incoming];
+                    for (const td of loaded.textdraws) {
+                        if (!td.id) td.id = slugifyId(td.name);
+                    }
+                    const file = await this.saveProject(loaded);
+                    const savedStat = await fs.stat(file);
+                    // Refresh the static page so the file:// version stays in sync.
+                    const payload = await this.buildPayload(project, { exportPng: true, inlineAssets: true, maxTextureSize: 256 });
+                    await fs.writeFile(this.abs(PREVIEW_DIR, 'index.html'), renderPreviewHtml(payload), 'utf8');
+                    return {
+                        conflict: false as const,
+                        saved: file,
+                        count: loaded.textdraws.length,
+                        updatedAt: loaded.updatedAt,
+                        mtimeMs: savedStat.mtimeMs,
+                        size: savedStat.size,
+                    };
+                });
+                if (saved.conflict) {
+                    send(409, JSON.stringify({
+                        error: 'project changed on disk; reload before saving',
+                        conflict: true,
+                        mtimeMs: saved.mtimeMs,
+                        size: saved.size,
+                    }));
+                    return;
                 }
-                const file = await this.saveProject(loaded);
-                // Refresh the static page so the file:// version stays in sync.
-                const payload = await this.buildPayload(project, { exportPng: true, inlineAssets: true, maxTextureSize: 256 });
-                await fs.writeFile(this.abs(PREVIEW_DIR, 'index.html'), renderPreviewHtml(payload), 'utf8');
-                send(200, JSON.stringify({ saved: file, count: loaded.textdraws.length, updatedAt: loaded.updatedAt }));
+                send(200, JSON.stringify(saved));
                 return;
             }
             if (req.method === 'GET' && url.pathname.startsWith('/assets/')) {
@@ -1678,6 +1711,23 @@ function indent(text: string, spaces: number): string {
     return text.split('\n').map((line) => (line.trim() ? pad + line : line)).join('\n');
 }
 
+const textdrawSaveLocks = new Map<string, Promise<void>>();
+
+async function withTextdrawSaveLock<T>(project: string, work: () => Promise<T>): Promise<T> {
+    const previous = textdrawSaveLocks.get(project) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const queued = previous.then(() => gate);
+    textdrawSaveLocks.set(project, queued);
+    await previous;
+    try {
+        return await work();
+    } finally {
+        release();
+        if (textdrawSaveLocks.get(project) === queued) textdrawSaveLocks.delete(project);
+    }
+}
+
 function readBody(req: http.IncomingMessage): Promise<string> {
     return new Promise((resolve, reject) => {
         const chunks: Buffer[] = [];
@@ -1871,7 +1921,7 @@ code { background:var(--panel2); padding:1px 4px; border-radius:4px; }
 <script>
 var PAYLOAD = ${data};
 var SERVER_MODE = location.protocol.indexOf('http') === 0;
-var state = { selected: null, dirty: false, data: JSON.parse(JSON.stringify(PAYLOAD)), lastMtime: 0 };
+var state = { selected: null, dirty: false, saving: false, conflict: false, reloading: false, revision: 0, versionLoaded: false, baseMtime: 0, data: JSON.parse(JSON.stringify(PAYLOAD)), lastMtime: 0 };
 var METRICS = PAYLOAD.metrics || {};
 var glyphScale = 1.0;   // vertical glyph multiplier (browser font vs. the game's bitmap atlas)
 var hugBoxMode = false; // Leonardo541-style box that hugs the text instead of TextDrawTextSize corners
@@ -2452,7 +2502,7 @@ function renderProps() {
     if (td.font === pair[0]) opt.selected = true;
     font.appendChild(opt);
   });
-  font.onchange = function () { td.font = parseInt(font.value, 10) || 0; markDirty(); render(); };
+  font.onchange = function () { td.font = parseInt(font.value, 10) || 0; markDirty(); render(); renderProps(); };
   field(host, 'font', font);
 
   var align = document.createElement('select');
@@ -2705,19 +2755,31 @@ function orbitZoom(td, factor) {
   renderModelPreview(td);
 }
 
-function refreshCanvases() {
+function refreshCanvases(updateProperties) {
   var selected = state.selected;
   render();
   state.selected = selected;
-  renderProps();
+  if (updateProperties) renderProps();
   var el = stage.querySelector('.td[data-id="' + selected + '"]');
   if (el && !el.classList.contains('hidden')) el.style.outline = '1px dashed var(--accent)';
 }
 
+function updateSaveButton() {
+  var button = document.getElementById('saveBtn');
+  button.disabled = !SERVER_MODE || !state.versionLoaded || !state.dirty ||
+    state.saving || state.conflict || state.reloading;
+}
+
 function markDirty() {
+  state.revision++;
   state.dirty = true;
-  document.getElementById('saveBtn').disabled = !SERVER_MODE;
-  setStatus('unsaved changes — click save to write the project file', 'dirty');
+  updateSaveButton();
+  setStatus(
+    state.conflict
+      ? 'project changed on disk — reload before saving'
+      : 'unsaved changes — click save to write the project file',
+    'dirty'
+  );
 }
 
 function setStatus(text, cls) {
@@ -2727,49 +2789,125 @@ function setStatus(text, cls) {
 }
 
 function save() {
-  if (!SERVER_MODE) return;
+  if (!SERVER_MODE || !state.dirty || state.saving || state.conflict || !state.versionLoaded) return;
+  var revision = state.revision;
+  var expectedMtimeMs = state.baseMtime;
+  state.saving = true;
+  updateSaveButton();
   setStatus('saving…');
   fetch('/api/textdraws', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project: state.data.project, textdraws: state.data.textdraws })
-  }).then(function (r) { return r.json(); }).then(function (res) {
-    if (res.error) { setStatus('save failed: ' + res.error, 'dirty'); return; }
-    state.dirty = false;
-    document.getElementById('saveBtn').disabled = true;
+    body: JSON.stringify({
+      project: state.data.project,
+      textdraws: state.data.textdraws,
+      expectedMtimeMs: expectedMtimeMs
+    })
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (res) {
+      if (r.status === 409 || res.conflict) {
+        state.conflict = true;
+        state.saving = false;
+        updateSaveButton();
+        setStatus('another editor changed this project — reload before saving', 'dirty');
+        return null;
+      }
+      if (!r.ok) throw new Error(res.error || 'HTTP ' + r.status);
+      return res;
+    });
+  }).then(function (res) {
+    if (!res) return;
+    state.saving = false;
+    state.baseMtime = Number(res.mtimeMs) || 0;
+    state.lastMtime = state.baseMtime;
+    if (state.revision === revision) state.dirty = false;
     document.getElementById('savedAt').textContent = res.updatedAt || '';
-    setStatus('saved ' + res.count + ' textdraws', 'ok');
-    fetch('/api/state?project=' + encodeURIComponent(state.data.project))
-      .then(function (r) { return r.json(); })
-      .then(function (st) { state.lastMtime = st.mtimeMs; })
-      .catch(function () {});
-  }).catch(function (err) { setStatus('save failed: ' + err.message, 'dirty'); });
+    updateSaveButton();
+    setStatus(
+      state.dirty ? 'saved snapshot; newer edits remain unsaved' : 'saved ' + res.count + ' textdraws',
+      state.dirty ? 'dirty' : 'ok'
+    );
+  }).catch(function (err) {
+    state.saving = false;
+    updateSaveButton();
+    setStatus('save failed: ' + err.message, 'dirty');
+  });
 }
 
 function reload(force) {
-  if (state.dirty && !force) { setStatus('unsaved changes — use Reload again to discard', 'dirty'); state.dirty = false; return; }
-  if (SERVER_MODE) {
-    fetch('/api/textdraws?project=' + encodeURIComponent(state.data.project))
-      .then(function (r) { return r.json(); })
-      .then(function (data) { state.data = data; state.dirty = false; document.getElementById('saveBtn').disabled = true; render(); renderProps(); setStatus('reloaded', 'ok'); })
-      .catch(function () { location.reload(); });
+  if (!SERVER_MODE) {
+    state.data = JSON.parse(JSON.stringify(PAYLOAD));
+    state.dirty = false;
+    state.conflict = false;
+    state.revision++;
+    render();
+    renderProps();
+    updateSaveButton();
     return;
   }
-  state.data = JSON.parse(JSON.stringify(PAYLOAD));
-  render();
-  renderProps();
+  if (state.saving || state.reloading) return;
+  if (state.dirty && !force && !window.confirm('Discard unsaved TextDraw changes and reload the saved project?')) return;
+  state.reloading = true;
+  updateSaveButton();
+  fetch('/api/textdraws?project=' + encodeURIComponent(state.data.project))
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (data) {
+      state.data = data;
+      state.dirty = false;
+      state.conflict = false;
+      state.revision++;
+      render();
+      renderProps();
+      return fetch('/api/state?project=' + encodeURIComponent(state.data.project));
+    })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (st) {
+      state.baseMtime = Number(st.mtimeMs) || 0;
+      state.lastMtime = state.baseMtime;
+      state.versionLoaded = true;
+      state.reloading = false;
+      updateSaveButton();
+      setStatus('reloaded latest saved project', 'ok');
+    })
+    .catch(function (err) {
+      state.reloading = false;
+      updateSaveButton();
+      setStatus('reload failed: ' + err.message, 'dirty');
+    });
 }
 
 function poll() {
-  if (!SERVER_MODE) return;
+  if (!SERVER_MODE || state.saving || state.reloading) return;
   fetch('/api/state?project=' + encodeURIComponent(state.data.project))
-    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
     .then(function (res) {
-      if (!state.lastMtime) { state.lastMtime = res.mtimeMs; return; }
-      if (res.mtimeMs !== state.lastMtime) {
-        state.lastMtime = res.mtimeMs;
-        if (!state.dirty) { state.dirty = false; reload(true); setStatus('project file changed on disk — reloaded', 'ok'); }
-        else setStatus('project file changed on disk (unsaved local edits kept)', 'dirty');
+      if (state.saving || state.reloading) return;
+      var mtimeMs = Number(res.mtimeMs) || 0;
+      if (!state.versionLoaded) {
+        state.baseMtime = mtimeMs;
+        state.lastMtime = mtimeMs;
+        state.versionLoaded = true;
+        updateSaveButton();
+        return;
+      }
+      if (mtimeMs !== state.baseMtime) {
+        state.lastMtime = mtimeMs;
+        if (state.dirty) {
+          state.conflict = true;
+          updateSaveButton();
+          setStatus('another editor changed this project — reload before saving', 'dirty');
+        } else {
+          reload(true);
+        }
       }
     })
     .catch(function () {});
@@ -2808,7 +2946,8 @@ stage.addEventListener('pointerdown', function (event) {
     stage.removeEventListener('pointerup', onEnd);
     stage.removeEventListener('pointercancel', onEnd);
     try { if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId); } catch (error) {}
-    if (!moved) { render(); renderProps(); }
+    if (!moved) render();
+    renderProps();
   };
   stage.addEventListener('pointermove', onMove);
   stage.addEventListener('pointerup', onEnd);
@@ -2826,7 +2965,7 @@ document.addEventListener('keydown', function (event) {
   else return;
   event.preventDefault();
   markDirty();
-  refreshCanvases();
+  refreshCanvases(true);
 });
 
 document.getElementById('search').oninput = function () { render(); };
@@ -2849,6 +2988,7 @@ if (!SERVER_MODE) {
 }
 render();
 renderProps();
+if (SERVER_MODE) poll();
 setInterval(poll, 2000);
 </script>
 </body>
