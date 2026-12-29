@@ -302,7 +302,7 @@ try {
                 mobileLayout.stageFirst, 'stage top ' + mobileLayout.stage);
 
             const mobileData = await (await fetch(base + '/api/textdraws?project=test')).json();
-            const titleDef = mobileData.textdraws.find((td) => td.name === 'gHudTitle');
+            const titleDef = mobileData.textdraws.find((td) => td.name === 'gBadge');
             const titleSelector = titleDef ? '.td[data-id="' + titleDef.id + '"]' : '';
             const titleNode = mobile.locator(titleSelector);
             await mobile.waitForSelector(titleSelector, { visible: true, timeout: 10000 });
