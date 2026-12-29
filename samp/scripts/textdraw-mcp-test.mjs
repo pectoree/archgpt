@@ -304,9 +304,9 @@ try {
             const mobileData = await (await fetch(base + '/api/textdraws?project=test')).json();
             const titleDef = mobileData.textdraws.find((td) => td.name === 'gBadge');
             const titleSelector = titleDef ? '.td[data-id="' + titleDef.id + '"]' : '';
-            const titleNode = mobile.locator(titleSelector);
-            await mobile.waitForSelector(titleSelector, { visible: true, timeout: 10000 });
-            const titleRect = await titleNode.evaluate((el) => {
+            const touchSurfaceSelector = titleSelector + ' .sprite';
+            await mobile.waitForSelector(touchSurfaceSelector, { visible: true, timeout: 10000 });
+            const titleRect = await mobile.$eval(touchSurfaceSelector, (el) => {
                 const r = el.getBoundingClientRect();
                 return { x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width, height: r.height };
             });
@@ -324,7 +324,9 @@ try {
             check('property textarea keeps focus while typing multiple characters',
                 inputResult.value === typedText && inputResult.focused, JSON.stringify(inputResult));
 
-            const dragStart = await mobile.locator(titleSelector).evaluate((el) => {
+            const dragSurfaceSelector = titleSelector + ' .ph';
+            await mobile.waitForSelector(dragSurfaceSelector, { visible: true, timeout: 10000 });
+            const dragStart = await mobile.$eval(dragSurfaceSelector, (el) => {
                 const r = el.getBoundingClientRect();
                 return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
             });
