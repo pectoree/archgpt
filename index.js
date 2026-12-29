@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { startSupergateway } from "supergateway";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { parseBearer, secretFingerprint } from "./scripts/auth.mjs";
 import { chmod, mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -38,6 +38,7 @@ const HEALTH_PATH = "/health";
 const TOOL_BIN = path.join(APP_DIR, "node_modules", ".bin", "samp-mcp");
 const LOCAL_TOOL_ENTRY = path.join(APP_DIR, "samp", "dist", "index.js");
 const CLOUDFLARED_PATH = path.join(APP_DIR, ".cache", "cloudflared");
+const TEXTDRAW_PREVIEW_PORT_FILE = path.join(APP_DIR, ".cache", "textdraw-preview-port");
 const QUICK_TUNNEL = (process.env.CLOUDFLARE_TUNNEL || "quick").toLowerCase() !== "off";
 const PERMANENT_TUNNEL_TOKEN = process.env.CLOUDFLARE_TUNNEL_TOKEN?.trim();
 const PERMANENT_TUNNEL_URL = process.env.CLOUDFLARE_TUNNEL_URL?.trim();
@@ -51,6 +52,126 @@ function safeEqual(actual, expected) {
   const a = Buffer.from(actual || "");
   const b = Buffer.from(expected || "");
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function textdrawAccessToken() {
+  return createHmac("sha256", MCP_PATH_SECRET || "")
+    .update("archantum-textdraw-editor-v1", "utf8")
+    .digest("base64url");
+}
+
+function parseInternalMcpBody(body, contentType) {
+  if (!body.trim()) return null;
+  if (contentType.includes("text/event-stream")) {
+    const messages = [];
+    for (const line of body.split(/\r?\n/)) {
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      try { messages.push(JSON.parse(data)); } catch {}
+    }
+    return messages.at(-1) || null;
+  }
+  return JSON.parse(body);
+}
+
+async function postInternalMcp(payload, sessionId = "") {
+  const response = await fetch(`http://127.0.0.1:${INTERNAL_PORT}${MCP_PATH}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2025-03-26",
+      ...(sessionId ? { "mcp-session-id": sessionId } : {}),
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20000),
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`Internal MCP HTTP ${response.status}: ${body.slice(0, 300)}`);
+  const parsed = parseInternalMcpBody(body, response.headers.get("content-type") || "");
+  if (parsed?.error) throw new Error(`Internal MCP JSON-RPC ${parsed.error.code}: ${parsed.error.message || "request failed"}`);
+  return {
+    payload: parsed,
+    sessionId: response.headers.get("mcp-session-id") || sessionId,
+  };
+}
+
+async function waitForTextDrawEditor(timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const port = Number((await readFile(TEXTDRAW_PREVIEW_PORT_FILE, "utf8").catch(() => "")).trim());
+    if (Number.isInteger(port) && port > 0 && port < 65536) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(1200) });
+        if (response.ok) return port;
+      } catch {}
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  throw new Error("preview server did not publish a reachable port");
+}
+
+async function bootstrapInternalMcpSession() {
+  const initialized = await postInternalMcp({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "archantum-editor-bootstrap", version: "1.0.0" },
+    },
+  });
+  if (!initialized.payload?.result) throw new Error("internal MCP initialize returned no result");
+  internalMcpSession = initialized.sessionId;
+  if (!internalMcpSession) throw new Error("internal MCP did not issue a stateful session");
+  await postInternalMcp({ jsonrpc: "2.0", method: "notifications/initialized" }, internalMcpSession);
+  return waitForTextDrawEditor();
+}
+
+async function keepEditorSessionAlive() {
+  if (!internalMcpSession || internalMcpKeepAliveInFlight || closing) return;
+  internalMcpKeepAliveInFlight = true;
+  const activeSession = internalMcpSession;
+  try {
+    const heartbeat = await postInternalMcp(
+      { jsonrpc: "2.0", id: ++internalMcpPingId, method: "ping" },
+      activeSession,
+    );
+    if (!heartbeat.payload?.result) throw new Error("internal MCP heartbeat returned no result");
+  } catch (error) {
+    const message = error?.message || "unknown error";
+    console.warn(`[Archantum MCP] TextDraw editor heartbeat failed: ${message}`);
+    if (activeSession === internalMcpSession && /HTTP 404|session not found/i.test(message)) {
+      internalMcpSession = "";
+      try {
+        const port = await bootstrapInternalMcpSession();
+        console.log(`[Archantum MCP] TextDraw editor session recovered on 127.0.0.1:${port}.`);
+        await logTextDrawEditorUrl();
+      } catch (recoveryError) {
+        console.error(`[Archantum MCP] TextDraw editor session recovery failed: ${recoveryError?.message || "unknown error"}`);
+      }
+    }
+  } finally {
+    internalMcpKeepAliveInFlight = false;
+  }
+}
+
+async function logTextDrawEditorUrl() {
+  const origin = process.env.MCP_PUBLIC_ORIGIN?.replace(/\/$/, "");
+  if (!origin) return;
+  const port = Number((await readFile(TEXTDRAW_PREVIEW_PORT_FILE, "utf8").catch(() => "")).trim());
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(1200) });
+    if (!response.ok) return;
+    const editorUrl = `${origin}/textdraw/${textdrawAccessToken()}/`;
+    if (editorUrl !== editorUrlLogged) {
+      editorUrlLogged = editorUrl;
+      console.log(`[Archantum MCP] TextDraw editor URL: ${editorUrl}`);
+    }
+  } catch {}
 }
 
 function isValidSecret(value) {
@@ -153,15 +274,22 @@ function proxyToGateway(req, res) {
 function startPublicProxy() {
   const server = createServer((req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
+    if (url.pathname === "/textdraw" || url.pathname === "/textdraw/") {
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+      res.end("Gunakan URL TextDraw lengkap yang dicetak setelah editor siap di console bot.");
+      return;
+    }
     if (url.pathname.startsWith("/textdraw/")) {
       void (async () => {
-        const prefix = "/textdraw/" + MCP_PATH_SECRET;
         const supplied = url.pathname.split("/")[2] || "";
-        if (!safeEqual(supplied, MCP_PATH_SECRET)) {
+        const currentToken = textdrawAccessToken();
+        const legacyToken = MCP_PATH_SECRET || "";
+        if (!safeEqual(supplied, currentToken) && !safeEqual(supplied, legacyToken)) {
           res.writeHead(404, { "content-type": "text/plain", "cache-control": "no-store" });
           res.end("Not Found");
           return;
         }
+        const prefix = "/textdraw/" + supplied;
         const route = "/" + url.pathname.split("/").slice(3).join("/");
         const allowed = route === "/" || route === "/index.html" ||
           route === "/api/textdraws" || route === "/api/state" || route === "/api/model" ||
@@ -279,6 +407,11 @@ let tunnelStopped = false;
 let tunnelTask;
 let closing = false;
 let quickUrlPrinted = false;
+let internalMcpSession = "";
+let editorUrlLogged = "";
+let internalMcpKeepAliveTimer;
+let internalMcpKeepAliveInFlight = false;
+let internalMcpPingId = 1000;
 
 function startTunnelProcess(binary, args, mode) {
   return new Promise((resolve) => {
@@ -293,8 +426,10 @@ function startTunnelProcess(binary, args, mode) {
       const match = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (match && mode === "quick" && !quickUrlPrinted) {
         quickUrlPrinted = true;
+        if (process.env.MCP_PUBLIC_ORIGIN !== match[0]) editorUrlLogged = "";
         process.env.MCP_PUBLIC_ORIGIN = match[0];
         void syncGitHubEndpoint(match[0]);
+        void logTextDrawEditorUrl();
       }
     };
     child.stdout.on("data", onData);
@@ -322,11 +457,14 @@ async function runTunnelSupervisor() {
     const permanent = Boolean(PERMANENT_TUNNEL_TOKEN);
     if (permanent && PERMANENT_TUNNEL_URL) process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
     const args = permanent
-      ? ["tunnel", "--no-autoupdate", "run"]
-      : ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${PORT}`];
+      ? ["tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
+      : ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", `http://127.0.0.1:${PORT}`];
     if (permanent && PERMANENT_TUNNEL_URL) {
       if (!quickUrlPrinted) quickUrlPrinted = true;
+      if (process.env.MCP_PUBLIC_ORIGIN !== PERMANENT_TUNNEL_URL) editorUrlLogged = "";
+      process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
       void syncGitHubEndpoint(PERMANENT_TUNNEL_URL);
+      void logTextDrawEditorUrl();
     }
     const connected = await startTunnelProcess(binary, args, permanent ? "permanent" : "quick");
     if (closing || tunnelStopped) break;
@@ -371,7 +509,8 @@ async function start() {
   );
   if (PERMANENT_TUNNEL_URL) process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
   process.env.SAMP_SERVER_ROOT = sourceRoot;
-  process.env.TEXTDRAW_PREVIEW_PORT_FILE = path.join(APP_DIR, ".cache", "textdraw-preview-port");
+  await mkdir(sourceRoot, { recursive: true });
+  process.env.TEXTDRAW_PREVIEW_PORT_FILE = TEXTDRAW_PREVIEW_PORT_FILE;
   await rm(process.env.TEXTDRAW_PREVIEW_PORT_FILE, { force: true });
   console.log(`[Archantum MCP] Pawn source root configured: ${sourceRoot}`);
 
@@ -388,7 +527,16 @@ async function start() {
   console.log("[Archantum MCP] Gateway HTTPS proxy aktif.");
   console.log("[Archantum MCP] Legacy endpoint /mcp: Bearer authentication.");
   console.log("[Archantum MCP] Connector endpoint /mcp/<secret>: path-secret authentication (no Bearer header required).");
-  console.log("[Archantum MCP] Path /mcp polos dan path secret salah mengembalikan 404.");
+  console.log("[Archantum MCP] TextDraw editor memakai URL akses khusus setelah server preview siap.");
+  try {
+    const previewPort = await bootstrapInternalMcpSession();
+    console.log(`[Archantum MCP] TextDraw editor server siap pada 127.0.0.1:${previewPort}.`);
+    internalMcpKeepAliveTimer = setInterval(() => void keepEditorSessionAlive(), 10 * 60 * 1000);
+    internalMcpKeepAliveTimer.unref();
+  } catch (error) {
+    console.warn(`[Archantum MCP] Auto-start editor TextDraw gagal: ${error?.message || "unknown error"}`);
+  }
+  await logTextDrawEditorUrl();
 
   if (process.env.CLOUDFLARE_TUNNEL === "off") {
     console.warn("[Archantum MCP] Quick Tunnel dinonaktifkan melalui CLOUDFLARE_TUNNEL=off.");
@@ -404,8 +552,19 @@ async function shutdown(signal) {
   closing = true;
   tunnelStopped = true;
   console.log(`[Archantum MCP] Menerima ${signal}; menutup layanan...`);
+  if (internalMcpKeepAliveTimer) clearInterval(internalMcpKeepAliveTimer);
   try { tunnelProcess?.kill("SIGTERM"); } catch {}
   try { publicServer?.close(); } catch {}
+  if (internalMcpSession) {
+    try {
+      await fetch(`http://127.0.0.1:${INTERNAL_PORT}${MCP_PATH}`, {
+        method: "DELETE",
+        headers: { "mcp-session-id": internalMcpSession },
+        signal: AbortSignal.timeout(3000),
+      });
+    } catch {}
+    internalMcpSession = "";
+  }
   try { await gateway?.close(); } catch { console.error("[Archantum MCP] Gagal menutup gateway."); }
   process.exit(0);
 }

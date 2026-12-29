@@ -61,3 +61,10 @@ SFTP memakai host-key pinning wajib. Gunakan `RP_SFTP_HOST_FINGERPRINT` atau `RP
 ## Akses server SA-MP
 
 MCP process harus memiliki akses filesystem ke folder server SA-MP. Jika hosting bot JS dan hosting server RP berada di container terpisah, diperlukan mount bersama atau jembatan file/API. RCON saja tidak memberi akses filesystem.
+
+
+## TextDraw editor
+
+Saat gateway berjalan, bridge menyiapkan editor TextDraw otomatis dari source mirror (default project `hud`). Setelah Cloudflare Tunnel terhubung, console mencetak baris **TextDraw editor URL**. Buka URL lengkap itu di Chrome Android atau browser PC; alamat domain tunnel saja bukan halaman editor. Perubahan Save hanya masuk ke project JSON di `.samp-mcp/textdraws/`, bukan langsung ke source Pawn atau AMX.
+
+Project dapat diubah melalui `TEXTDRAW_PROJECT` dan port preview lokal melalui `TEXTDRAW_PREVIEW_PORT`. Cloudflare Tunnel menggunakan HTTP/2 agar tidak bergantung pada koneksi QUIC/UDP 7844.

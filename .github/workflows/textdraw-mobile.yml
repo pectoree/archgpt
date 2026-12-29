@@ -4,18 +4,25 @@ on:
   push:
     branches:
       - fix/textdraw-mobile
+      - fix/textdraw-editor-start
     paths:
+      - "index.js"
+      - "samp/src/index.ts"
       - "samp/src/textdraw.ts"
       - "samp/scripts/textdraw-mcp-test.mjs"
       - "samp/package.json"
+      - ".github/workflows/build.yml"
       - ".github/workflows/textdraw-mobile.yml"
   pull_request:
     branches:
       - connect/host
     paths:
+      - "index.js"
+      - "samp/src/index.ts"
       - "samp/src/textdraw.ts"
       - "samp/scripts/textdraw-mcp-test.mjs"
       - "samp/package.json"
+      - ".github/workflows/build.yml"
       - ".github/workflows/textdraw-mobile.yml"
 
 permissions:
@@ -29,6 +36,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "21.7.3"
+      - name: Check bridge launcher and relay tests
+        run: |
+          node --check index.js
+          node --test scripts/log-capture.test.mjs scripts/mcp-call.test.mjs scripts/github-variable.test.mjs
       - name: Install samp-mcp dependencies
         run: npm install --prefix samp --no-audit --no-fund
       - name: Lint and build TextDraw editor
