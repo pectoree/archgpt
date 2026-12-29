@@ -1,0 +1,41 @@
+name: Import TXD ZIP assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: tools/txd-assets-audit
+          fetch-depth: 0
+
+      - name: Download release ZIP archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets/txd-archives
+          gh release download Txd-add \
+            --repo pectoree/archgpt \
+            --pattern 'asset-*.zip' \
+            --dir assets/txd-archives
+          for i in {1..9}; do
+            test -s "assets/txd-archives/asset-$i.zip"
+          done
+          echo "Downloaded archives:"
+          ls -lh assets/txd-archives/asset-*.zip
+          sha256sum assets/txd-archives/asset-*.zip > assets/txd-archives/SHA256SUMS
+
+      - name: Commit ZIP archives to audit branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/txd-archives
+          git commit -m "Add TXD source archives"
+          git push origin HEAD:tools/txd-assets-audit
