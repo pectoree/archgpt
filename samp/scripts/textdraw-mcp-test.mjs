@@ -305,7 +305,7 @@ try {
             const titleDef = mobileData.textdraws.find((td) => td.name === 'gHudTitle');
             const titleSelector = titleDef ? '.td[data-id="' + titleDef.id + '"]' : '';
             const titleNode = mobile.locator(titleSelector);
-            await titleNode.waitFor({ state: 'visible', timeout: 10000 });
+            await mobile.waitForSelector(titleSelector, { visible: true, timeout: 10000 });
             const titleRect = await titleNode.evaluate((el) => {
                 const r = el.getBoundingClientRect();
                 return { x: r.left + r.width / 2, y: r.top + r.height / 2, width: r.width, height: r.height };
