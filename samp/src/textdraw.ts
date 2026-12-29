@@ -1068,7 +1068,8 @@ export class TextdrawManager {
         server.unref();
         this.previewServer = server;
         this.previewServerPort = chosenPort;
-        await this.buildPreview(projectName, { exportPng: true, inlineAssets: false, maxTextureSize: 256 });
+        // Avoid bulk PNG writes when the hosting workspace has limited disk space.
+        await this.buildPreview(projectName, { exportPng: false, inlineAssets: false, maxTextureSize: 64 });
         const portFile = process.env.TEXTDRAW_PREVIEW_PORT_FILE;
         if (portFile) {
             await fs.mkdir(path.dirname(portFile), { recursive: true });
@@ -1096,11 +1097,30 @@ export class TextdrawManager {
         return `Textdraw preview server stopped (was on http://127.0.0.1:${port}/).`;
     }
 
-    previewServerStatus(): string {
-        if (!this.previewServer) {
-            return 'Textdraw preview server: stopped. Start it with textdraw_preview_server (action=start) or textdraw_preview (serve=true).';
+    async previewServerStatus(): Promise<string> {
+        if (this.previewServer) {
+            return `Textdraw preview server: running at http://127.0.0.1:${this.previewServerPort}/ (project: ${this.previewProject}).`;
         }
-        return `Textdraw preview server: running at http://127.0.0.1:${this.previewServerPort}/ (project: ${this.previewProject}).`;
+
+        const portFile = process.env.TEXTDRAW_PREVIEW_PORT_FILE;
+        if (portFile) {
+            const port = Number((await fs.readFile(portFile, 'utf8').catch(() => '')).trim());
+            if (Number.isInteger(port) && port > 0 && port < 65536) {
+                try {
+                    const response = await fetch(`http://127.0.0.1:${port}/`, {
+                        signal: AbortSignal.timeout(1500),
+                    });
+                    if (response.ok) {
+                        return `Textdraw preview server: running at http://127.0.0.1:${port}/ (project recovered from the preview port file).`;
+                    }
+                } catch {
+                    // A stale port file must not be reported as a live editor.
+                }
+                await fs.rm(portFile, { force: true }).catch(() => undefined);
+            }
+        }
+
+        return 'Textdraw preview server: stopped. Start it with textdraw_preview_server (action=start) or textdraw_preview (serve=true).';
     }
 
     async scanTxds(opts: {
