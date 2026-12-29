@@ -1,8 +1,8 @@
 {
-  "id": "textdraw-hud-audit-20261229",
-  "tool": "textdraw_list",
+  "id": "textdraw-hud-render-20261229",
+  "tool": "textdraw_screenshot",
   "args": {
     "project": "hud",
-    "target": "all"
+    "overlay": false
   }
 }
