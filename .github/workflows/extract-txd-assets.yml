@@ -1,0 +1,58 @@
+name: Extract TXD source archives
+
+on:
+  push:
+    branches:
+      - tools/txd-assets-audit
+    paths:
+      - .github/workflows/extract-txd-assets.yml
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: tools/txd-assets-audit
+          fetch-depth: 0
+
+      - name: Validate and extract archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/txd-extracted reports
+          : > reports/txd-extraction.txt
+          for i in {1..9}; do
+            archive="assets/txd-archives/asset-$i.zip"
+            dest="assets/txd-extracted/asset-$i"
+            test -s "$archive"
+            mkdir -p "$dest"
+            echo "=== asset-$i.zip ===" | tee -a reports/txd-extraction.txt
+            if unzip -t "$archive" >> reports/txd-extraction.txt 2>&1; then
+              unzip -oq "$archive" -d "$dest"
+              echo "RESULT=EXTRACTED" | tee -a reports/txd-extraction.txt
+              find "$dest" -type f | sort >> reports/txd-extraction.txt
+            else
+              echo "RESULT=NOT_A_STANDALONE_ZIP" | tee -a reports/txd-extraction.txt
+              rmdir "$dest" 2>/dev/null || true
+            fi
+          done
+          echo "=== SUMMARY ===" >> reports/txd-extraction.txt
+          find assets/txd-extracted -type f -printf '%P\t%s bytes\n' | sort >> reports/txd-extraction.txt
+          if ! find assets/txd-extracted -type f -print -quit | grep -q .; then
+            echo "No standalone ZIP archives were extracted; inspect report for multipart/archive format." >&2
+            exit 1
+          fi
+
+      - name: Commit extracted files and report
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/txd-extracted reports/txd-extraction.txt
+          git commit -m "Extract TXD source archives"
+          git push origin HEAD:tools/txd-assets-audit
