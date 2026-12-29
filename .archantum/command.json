@@ -1,8 +1,5 @@
 {
-  "id": "textdraw-hud-public-check-20261229",
+  "id": "textdraw-projects-list-20261229",
   "tool": "textdraw_list",
-  "args": {
-    "project": "hud",
-    "target": "all"
-  }
+  "args": {}
 }
