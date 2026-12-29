@@ -1,4 +1,4 @@
-name: Import TXD ZIP assets
+name: Import and extract TXD ZIP assets
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 jobs:
-  import:
+  import-extract:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout audit branch
@@ -24,21 +24,52 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p assets/txd-archives
           for i in {1..9}; do
-            gh release download Txd-add \
-              --repo pectoree/archgpt \
-              --pattern "asset-$i.zip" \
-              --dir assets/txd-archives
+            if [ ! -s "assets/txd-archives/asset-$i.zip" ]; then
+              gh release download Txd-add \
+                --repo pectoree/archgpt \
+                --pattern "asset-$i.zip" \
+                --dir assets/txd-archives
+            fi
             test -s "assets/txd-archives/asset-$i.zip"
           done
-          ls -lh assets/txd-archives/asset-{1..9}.zip
           sha256sum assets/txd-archives/asset-{1..9}.zip > assets/txd-archives/SHA256SUMS
 
-      - name: Commit ZIP archives to audit branch
+      - name: Validate and extract ZIP archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/txd-extracted reports
+          : > reports/txd-extraction.txt
+          extracted=0
+          for i in {1..9}; do
+            archive="assets/txd-archives/asset-$i.zip"
+            dest="assets/txd-extracted/asset-$i"
+            mkdir -p "$dest"
+            echo "=== asset-$i.zip ===" | tee -a reports/txd-extraction.txt
+            if unzip -t "$archive" >> reports/txd-extraction.txt 2>&1; then
+              unzip -oq "$archive" -d "$dest"
+              echo "RESULT=EXTRACTED" | tee -a reports/txd-extraction.txt
+              find "$dest" -type f | sort >> reports/txd-extraction.txt
+              extracted=$((extracted + 1))
+            else
+              echo "RESULT=NOT_A_STANDALONE_ZIP" | tee -a reports/txd-extraction.txt
+              rmdir "$dest" 2>/dev/null || true
+            fi
+          done
+          echo "EXTRACTED_ARCHIVES=$extracted/9" | tee -a reports/txd-extraction.txt
+          find assets/txd-extracted -type f -printf '%P\t%s bytes\n' | sort >> reports/txd-extraction.txt
+          if [ "$extracted" -eq 0 ]; then
+            echo "No standalone ZIPs extracted; archives may be multipart chunks." >&2
+            exit 1
+          fi
+
+      - name: Commit archives, extracted files and report
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/txd-archives
-          git commit -m "Import TXD source archives"
+          git add assets/txd-archives assets/txd-extracted reports/txd-extraction.txt
+          git commit -m "Extract TXD source archives"
           git push origin HEAD:tools/txd-assets-audit
