@@ -2776,18 +2776,23 @@ function poll() {
 }
 
 /* Drag to move the selected textdraw. */
-stage.addEventListener('mousedown', function (event) {
+stage.addEventListener('pointerdown', function (event) {
+  if ((event.pointerType === 'mouse' && event.button !== 0) || event.isPrimary === false) return;
   var node = event.target.closest ? event.target.closest('.td') : null;
   if (!node) return;
   var id = node.dataset.id;
   var td = byId(id);
   if (!td) return;
   state.selected = id;
+  event.preventDefault();
+  var pointerId = event.pointerId;
   var scale = stageScale();
   var startX = event.clientX, startY = event.clientY;
   var origX = td.x, origY = td.y;
   var moved = false;
+  try { stage.setPointerCapture(pointerId); } catch (error) {}
   var onMove = function (e) {
+    if (e.pointerId !== pointerId) return;
     var dx = (e.clientX - startX) / scale.x;
     var dy = (e.clientY - startY) / scale.y;
     if (!moved && Math.abs(dx) + Math.abs(dy) < 1) return;
@@ -2797,13 +2802,17 @@ stage.addEventListener('mousedown', function (event) {
     markDirty();
     refreshCanvases();
   };
-  var onUp = function () {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
+  var onEnd = function (e) {
+    if (e.pointerId !== pointerId) return;
+    stage.removeEventListener('pointermove', onMove);
+    stage.removeEventListener('pointerup', onEnd);
+    stage.removeEventListener('pointercancel', onEnd);
+    try { if (stage.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId); } catch (error) {}
     if (!moved) { render(); renderProps(); }
   };
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  stage.addEventListener('pointermove', onMove);
+  stage.addEventListener('pointerup', onEnd);
+  stage.addEventListener('pointercancel', onEnd);
 });
 
 document.addEventListener('keydown', function (event) {
