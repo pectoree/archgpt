@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createGitHubVariableUpdater } from "./scripts/github-variable.mjs";
+import { ensureNgrokBinary, ngrokOriginFromOutput, ngrokTunnelArgs } from "./scripts/ngrok.mjs";
 import { appendLog, initializeLogFile, installConsoleLogCapture } from "./scripts/log-capture.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,8 @@ const TEXTDRAW_PREVIEW_PORT_FILE = path.join(APP_DIR, ".cache", "textdraw-previe
 const QUICK_TUNNEL = (process.env.CLOUDFLARE_TUNNEL || "quick").toLowerCase() !== "off";
 const PERMANENT_TUNNEL_TOKEN = process.env.CLOUDFLARE_TUNNEL_TOKEN?.trim();
 const PERMANENT_TUNNEL_URL = process.env.CLOUDFLARE_TUNNEL_URL?.trim();
+const NGROK_AUTHTOKEN = process.env.NGROK_AUTHTOKEN?.trim();
+const TUNNEL_PROVIDER = (process.env.TUNNEL_PROVIDER || (NGROK_AUTHTOKEN ? "ngrok" : "cloudflare")).trim().toLowerCase();
 const MIN_SECRET_LENGTH = 32;
 const syncGitHubEndpoint = createGitHubVariableUpdater({
   token: process.env.GITHUB_TOKEN,
@@ -195,6 +198,7 @@ async function buildIdentity() {
     "package.json",
     "scripts/auth.mjs",
     "scripts/github-variable.mjs",
+    "scripts/ngrok.mjs",
     "scripts/log-capture.mjs",
     "samp/package.json",
   ];
@@ -415,20 +419,26 @@ let internalMcpPingId = 1000;
 
 function startTunnelProcess(binary, args, mode) {
   return new Promise((resolve) => {
-    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], env: PERMANENT_TUNNEL_TOKEN ? { ...process.env, TUNNEL_TOKEN: PERMANENT_TUNNEL_TOKEN } : process.env });
+    const childEnv = mode === "permanent" && PERMANENT_TUNNEL_TOKEN
+      ? { ...process.env, TUNNEL_TOKEN: PERMANENT_TUNNEL_TOKEN }
+      : process.env;
+    const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], env: childEnv });
     tunnelProcess = child;
     let resolved = false;
     let output = "";
     const onData = (chunk) => {
       const text = chunk.toString();
-      appendLog(LOG_FILE, "CLOUDFLARED", text);
+      appendLog(LOG_FILE, mode === "ngrok" ? "NGROK" : "CLOUDFLARED", text);
       output = (output + text).slice(-12000);
-      const match = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
-      if (match && mode === "quick" && !quickUrlPrinted) {
+      const discoveredOrigin = mode === "ngrok"
+        ? ngrokOriginFromOutput(output)
+        : output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i)?.[0] || "";
+      if (discoveredOrigin && mode !== "permanent" && !quickUrlPrinted) {
         quickUrlPrinted = true;
-        if (process.env.MCP_PUBLIC_ORIGIN !== match[0]) editorUrlLogged = "";
-        process.env.MCP_PUBLIC_ORIGIN = match[0];
-        void syncGitHubEndpoint(match[0]);
+        if (process.env.MCP_PUBLIC_ORIGIN !== discoveredOrigin) editorUrlLogged = "";
+        process.env.MCP_PUBLIC_ORIGIN = discoveredOrigin;
+        console.log(`[Archantum MCP] ${mode === "ngrok" ? "ngrok" : "Cloudflare Quick Tunnel"} endpoint aktif: ${discoveredOrigin}`);
+        void syncGitHubEndpoint(discoveredOrigin);
         void logTextDrawEditorUrl();
       }
     };
@@ -445,20 +455,26 @@ function startTunnelProcess(binary, args, mode) {
 async function runTunnelSupervisor() {
   let attempt = 0;
   let binary;
-  try { binary = await ensureCloudflared(); }
+  const useNgrok = TUNNEL_PROVIDER === "ngrok";
+  const ensureTunnelBinary = () => useNgrok
+    ? ensureNgrokBinary({ appDir: APP_DIR })
+    : ensureCloudflared();
+  try { binary = await ensureTunnelBinary(); }
   catch {
-    console.error("[Archantum MCP] cloudflared tidak dapat disiapkan. Tunnel akan dicoba ulang.");
+    console.error(`[Archantum MCP] Agent ${useNgrok ? "ngrok" : "cloudflared"} tidak dapat disiapkan. Tunnel akan dicoba ulang.`);
   }
   while (!closing && !tunnelStopped) {
     if (!binary) {
-      try { binary = await ensureCloudflared(); }
+      try { binary = await ensureTunnelBinary(); }
       catch { await new Promise(r => setTimeout(r, Math.min(60000, 2000 * (2 ** Math.min(attempt++, 5))))); continue; }
     }
-    const permanent = Boolean(PERMANENT_TUNNEL_TOKEN);
+    const permanent = !useNgrok && Boolean(PERMANENT_TUNNEL_TOKEN);
     if (permanent && PERMANENT_TUNNEL_URL) process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
-    const args = permanent
-      ? ["tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
-      : ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", `http://127.0.0.1:${PORT}`];
+    const args = useNgrok
+      ? ngrokTunnelArgs(PORT)
+      : permanent
+        ? ["tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
+        : ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", `http://127.0.0.1:${PORT}`];
     if (permanent && PERMANENT_TUNNEL_URL) {
       if (!quickUrlPrinted) quickUrlPrinted = true;
       if (process.env.MCP_PUBLIC_ORIGIN !== PERMANENT_TUNNEL_URL) editorUrlLogged = "";
@@ -466,7 +482,8 @@ async function runTunnelSupervisor() {
       void syncGitHubEndpoint(PERMANENT_TUNNEL_URL);
       void logTextDrawEditorUrl();
     }
-    const connected = await startTunnelProcess(binary, args, permanent ? "permanent" : "quick");
+    const mode = useNgrok ? "ngrok" : permanent ? "permanent" : "quick";
+    const connected = await startTunnelProcess(binary, args, mode);
     if (closing || tunnelStopped) break;
     attempt = connected ? 1 : Math.min(attempt + 1, 6);
     const delay = Math.min(60000, 2000 * (2 ** Math.max(0, attempt - 1)));
@@ -485,7 +502,13 @@ if (!MCP_API_KEY || MCP_API_KEY.length < MIN_SECRET_LENGTH) {
 if (!isValidSecret(MCP_PATH_SECRET)) {
   throw new Error("MCP_PATH_SECRET wajib berisi minimal 32 karakter URL-safe (huruf, angka, _ atau -). Nilai tidak pernah ditampilkan di log.");
 }
-if (PERMANENT_TUNNEL_TOKEN && !PERMANENT_TUNNEL_URL) {
+if (!["cloudflare", "ngrok", "off"].includes(TUNNEL_PROVIDER)) {
+  throw new Error("TUNNEL_PROVIDER harus bernilai cloudflare, ngrok, atau off.");
+}
+if (TUNNEL_PROVIDER === "ngrok" && !NGROK_AUTHTOKEN) {
+  throw new Error("NGROK_AUTHTOKEN wajib diisi melalui environment variable hosting saat TUNNEL_PROVIDER=ngrok.");
+}
+if (TUNNEL_PROVIDER === "cloudflare" && PERMANENT_TUNNEL_TOKEN && !PERMANENT_TUNNEL_URL) {
   throw new Error("CLOUDFLARE_TUNNEL_URL wajib diisi saat CLOUDFLARE_TUNNEL_TOKEN digunakan.");
 }
 
@@ -507,7 +530,7 @@ async function start() {
     process.env.RP_DEPLOY_ARTIFACT_DIR || path.join(process.cwd(), "artifacts"),
     "source",
   );
-  if (PERMANENT_TUNNEL_URL) process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
+  if (TUNNEL_PROVIDER === "cloudflare" && PERMANENT_TUNNEL_TOKEN && PERMANENT_TUNNEL_URL) process.env.MCP_PUBLIC_ORIGIN = PERMANENT_TUNNEL_URL;
   process.env.SAMP_SERVER_ROOT = sourceRoot;
   await mkdir(sourceRoot, { recursive: true });
   process.env.TEXTDRAW_PREVIEW_PORT_FILE = TEXTDRAW_PREVIEW_PORT_FILE;
@@ -538,9 +561,10 @@ async function start() {
   }
   await logTextDrawEditorUrl();
 
-  if (process.env.CLOUDFLARE_TUNNEL === "off") {
-    console.warn("[Archantum MCP] Quick Tunnel dinonaktifkan melalui CLOUDFLARE_TUNNEL=off.");
+  if (TUNNEL_PROVIDER === "off" || (TUNNEL_PROVIDER === "cloudflare" && process.env.CLOUDFLARE_TUNNEL === "off")) {
+    console.warn("[Archantum MCP] Tunnel dinonaktifkan melalui konfigurasi TUNNEL_PROVIDER/CLOUDFLARE_TUNNEL.");
   } else {
+    console.log(`[Archantum MCP] Tunnel provider: ${TUNNEL_PROVIDER}.`);
     tunnelTask = runTunnelSupervisor().catch(() => {
       if (!closing) console.error("[Archantum MCP] Supervisor tunnel berhenti; kredensial tidak ditampilkan.");
     });
