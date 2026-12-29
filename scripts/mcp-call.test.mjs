@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ALLOWED_TOOLS, assertAllowedTool, assertSafeArgs, assertUniqueId, callMcpTool, writeResult } from "./mcp-call.mjs";
+import { ALLOWED_TOOLS, assertAllowedTool, assertSafeArgs, assertTextdrawMutationArgs, assertUniqueId, callMcpTool, writeResult } from "./mcp-call.mjs";
 import { createHash } from "node:crypto";
 import { parseBearer, secretFingerprint } from "./auth.mjs";
 
@@ -78,8 +78,8 @@ test("duplicate ID is rejected", async () => {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("relay allowlist contains inspection and isolated TextDraw import tools only", () => {
-  for (const tool of ["rp_sftp_status", "rp_sftp_log_tail", "rp_github_source_sync", "file_read", "textdraw_list", "textdraw_import", "textdraw_preview", "textdraw_screenshot", "txd_scan", "txd_open", "model_scan", "model_preview"]) {
+test("relay allowlist contains inspection and bounded TextDraw test tools", () => {
+  for (const tool of ["rp_sftp_status", "rp_sftp_log_tail", "rp_github_source_sync", "file_read", "textdraw_list", "textdraw_import", "textdraw_preview", "textdraw_screenshot", "textdraw_create", "textdraw_update", "txd_scan", "txd_open", "model_scan", "model_preview"]) {
     assert.ok(ALLOWED_TOOLS.has(tool), tool + " should be allowed");
     assert.doesNotThrow(() => assertAllowedTool(tool));
   }
@@ -89,13 +89,32 @@ test("relay allowlist contains inspection and isolated TextDraw import tools onl
     "rcon_command", "compile_and_load_pawn", "compile_pawn", "player_action", "inject_code",
     "create_deployment", "install_plugin", "install_include", "manage_server",
     "update_mcp_server", "update_file_tools", "setup_ai_environment", "study_project",
-    "generate_docs", "design_feature", "textdraw_create", "textdraw_update", "textdraw_delete",
+    "generate_docs", "design_feature", "textdraw_delete",
     "textdraw_export", "textdraw_preview_server", "txd_import_texture",
     "txd_export_texture", "txd_texture", "txd_save", "model_export",
   ]) {
     assert.ok(!ALLOWED_TOOLS.has(tool), tool + " must remain blocked");
     assert.throws(() => assertAllowedTool(tool), /tidak diizinkan/);
   }
+});
+
+test("TextDraw mutations are confined to the disposable assistanttest project and probe", () => {
+  assert.doesNotThrow(() => assertTextdrawMutationArgs("textdraw_create", {
+    project: "assistanttest", name: "AssistantProbe", text: "TEST",
+  }));
+  assert.doesNotThrow(() => assertTextdrawMutationArgs("textdraw_update", {
+    project: "assistanttest", textdraw: "AssistantProbe", x: 200,
+  }));
+  assert.throws(() => assertTextdrawMutationArgs("textdraw_create", {
+    project: "hud", name: "AssistantProbe",
+  }), /hanya boleh memakai project assistanttest/);
+  assert.throws(() => assertTextdrawMutationArgs("textdraw_create", {
+    project: "assistanttest", name: "OtherTextDraw",
+  }), /hanya boleh membuat AssistantProbe/);
+  assert.throws(() => assertTextdrawMutationArgs("textdraw_update", {
+    project: "assistanttest", textdraw: "hud_original",
+  }), /hanya boleh mengubah AssistantProbe/);
+  assert.doesNotThrow(() => assertTextdrawMutationArgs("textdraw_list", { project: "hud" }));
 });
 
 test("workflow_dispatch choices exactly match the restricted relay allowlist", async () => {
