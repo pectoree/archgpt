@@ -84,3 +84,7 @@ MCP process harus memiliki akses filesystem ke folder server SA-MP. Jika hosting
 Saat gateway berjalan, bridge menyiapkan editor TextDraw otomatis dari source mirror (default project `hud`). Setelah tunnel terhubung, console mencetak baris **TextDraw editor URL**. Buka URL lengkap itu di Chrome Android atau browser PC; alamat domain tunnel saja bukan halaman editor. Perubahan Save hanya masuk ke project JSON di `.samp-mcp/textdraws/`, bukan langsung ke source Pawn atau AMX.
 
 Project dapat diubah melalui `TEXTDRAW_PROJECT` dan port preview lokal melalui `TEXTDRAW_PREVIEW_PORT`. Cloudflare Tunnel menggunakan HTTP/2 agar tidak bergantung pada koneksi QUIC/UDP 7844.
+
+## SA-MP query endpoint
+
+The MCP source mirror does not include `server.cfg`, so configure the live query target with `SAMP_QUERY_HOST` and `SAMP_QUERY_PORT`. The defaults for this deployment are `node.viancloud.my.id:7801`; an explicit `address` passed to the query tools overrides these values. Hostnames are resolved to IPv4 before the SA-MP query packet is assembled.
