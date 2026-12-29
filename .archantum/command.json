@@ -1,11 +1,9 @@
 {
-  "id": "textdraw-hud-preview-20261229",
-  "tool": "textdraw_preview",
+  "id": "textdraw-preview-cache-inspect-20261229",
+  "tool": "file_list",
   "args": {
-    "project": "hud",
-    "serve": false,
-    "exportPng": false,
-    "inlineAssets": false,
-    "maxTextureSize": 128
+    "path": ".samp-mcp/textdraw-preview",
+    "sortBy": "size",
+    "reverse": true
   }
 }
