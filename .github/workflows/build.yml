@@ -245,12 +245,13 @@ jobs:
           cp index.js "$stage/"
           git show HEAD:logs.txt > "$stage/logs.txt"
           cp scripts/log-capture.mjs "$stage/scripts/"
+          cp scripts/ngrok.mjs "$stage/scripts/"
           cp samp/dist/index.js "$stage/samp/dist/"
           cp samp/dist/textdraw.js "$stage/samp/dist/"
           printf '%s\n' "{\"commit\":\"$GITHUB_SHA\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host-delta.zip" .)
           unzip -t "$RUNNER_TEMP/archgpt-connect-host-delta.zip"
-          expected="$(printf '%s\n' 'build-info.json' 'index.js' 'logs.txt' 'samp/dist/index.js' 'samp/dist/textdraw.js' 'scripts/log-capture.mjs' | sort)"
+          expected="$(printf '%s\n' 'build-info.json' 'index.js' 'logs.txt' 'samp/dist/index.js' 'samp/dist/textdraw.js' 'scripts/log-capture.mjs' 'scripts/ngrok.mjs' | sort)"
           actual="$(unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -v -E '^(scripts/|samp/|samp/dist/)$' | sort)"
           test "$actual" = "$expected"
           if unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -E '(^|/)\.env($|\.)'; then

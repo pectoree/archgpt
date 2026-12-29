@@ -7,8 +7,9 @@
   "scripts": {
     "start": "node index.js",
     "build:samp": "npm --prefix samp run build",
-    "check": "node --check index.js && npm run test:logs && npm run build:samp",
-    "test:logs": "node --test scripts/log-capture.test.mjs"
+    "check": "node --check index.js && node --check scripts/ngrok.mjs && npm run test:logs && npm run test:ngrok && npm run build:samp",
+    "test:logs": "node --test scripts/log-capture.test.mjs",
+    "test:ngrok": "node --test scripts/ngrok.test.mjs"
   },
   "engines": {
     "node": ">=21.7.3"

@@ -11,12 +11,12 @@ import {
 } from "./log-capture.mjs";
 
 test("redacts environment secrets and common credential fields", () => {
-  const env = { MCP_API_KEY: "private-api-key-123456", DB_PASSWORD: "private-db-password" };
+  const env = { MCP_API_KEY: "private-api-key-123456", DB_PASSWORD: "private-db-password", NGROK_AUTHTOKEN: "private-ngrok-token-123456" };
   const result = redactLogText(
-    'Authorization: Bearer abcdefghijklmnop password="clear-value" and private-db-password',
+    'Authorization: Bearer abcdefghijklmnop password="clear-value" and private-db-password private-ngrok-token-123456',
     env,
   );
-  assert.doesNotMatch(result, /private-api-key-123456|private-db-password|abcdefghijklmnop|clear-value/);
+  assert.doesNotMatch(result, /private-api-key-123456|private-db-password|private-ngrok-token-123456|abcdefghijklmnop|clear-value/);
   assert.match(result, /\[REDACTED\]/);
   assert.match(result, /\[REDACTED\]/);
 });

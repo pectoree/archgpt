@@ -19,6 +19,22 @@ Wajib atur environment variable berikut pada panel hosting:
 
 Token tidak boleh ditulis di `index.js`, README, file konfigurasi publik, atau commit Git. Jika token lama pernah tersimpan di repo, rotasi token tersebut di panel hosting.
 
+## Tunnel dengan alamat tetap (ngrok Free)
+
+Untuk alamat HTTPS yang tidak berubah setelah restart, Bot dapat memakai dev domain otomatis dari ngrok. Akun Free memperoleh satu dev domain tetap (akhiran `ngrok-free.app` atau `ngrok-free.dev`) dan tidak perlu memiliki domain sendiri. Kuota Free tetap berlaku, termasuk batas transfer data dan request bulanan.
+
+Atur environment variable berikut di panel hosting Bot:
+
+- `TUNNEL_PROVIDER=ngrok`
+- `NGROK_AUTHTOKEN`: authtoken dari dashboard ngrok. Simpan hanya di environment/secrets hosting; jangan masukkan ke source, GitHub repository variables, atau commit.
+- `GITHUB_TOKEN` dan `GITHUB_REPO` tetap dipakai jika ingin Bot menyinkronkan origin endpoint ke GitHub Actions variable `MCP_ENDPOINT`.
+
+Saat startup, Bot mengunduh agent ngrok resmi untuk arsitektur Linux hosting, menjalankan tunnel ke gateway lokal, membaca URL HTTPS dari output agent, lalu menyinkronkan origin ke `MCP_ENDPOINT`. Ngrok memakai dev domain yang sudah terikat ke akun sehingga host tetap sama setelah restart. URL konektor ChatGPT tetap menggunakan path rahasia: `https://<dev-domain-ngrok>/mcp/<MCP_PATH_SECRET>`.
+
+Jangan menaruh authtoken atau URL konektor lengkap di README, log publik, maupun commit. Setelah URL konektor disetel satu kali pada pengaturan MCP ChatGPT, restart Bot tidak perlu mengubah hostname lagi.
+
+Untuk kembali ke Cloudflare, hapus `TUNNEL_PROVIDER` atau set `TUNNEL_PROVIDER=cloudflare`. Untuk menonaktifkan tunnel, set `TUNNEL_PROVIDER=off`. Jika provider tidak diatur, Bot memilih ngrok ketika `NGROK_AUTHTOKEN` tersedia; selain itu perilaku lama Cloudflare tetap dipakai.
+
 ## Instalasi
 
 1. Gunakan Node.js v21.7.3 (versi hosting yang diuji CI).
@@ -65,6 +81,6 @@ MCP process harus memiliki akses filesystem ke folder server SA-MP. Jika hosting
 
 ## TextDraw editor
 
-Saat gateway berjalan, bridge menyiapkan editor TextDraw otomatis dari source mirror (default project `hud`). Setelah Cloudflare Tunnel terhubung, console mencetak baris **TextDraw editor URL**. Buka URL lengkap itu di Chrome Android atau browser PC; alamat domain tunnel saja bukan halaman editor. Perubahan Save hanya masuk ke project JSON di `.samp-mcp/textdraws/`, bukan langsung ke source Pawn atau AMX.
+Saat gateway berjalan, bridge menyiapkan editor TextDraw otomatis dari source mirror (default project `hud`). Setelah tunnel terhubung, console mencetak baris **TextDraw editor URL**. Buka URL lengkap itu di Chrome Android atau browser PC; alamat domain tunnel saja bukan halaman editor. Perubahan Save hanya masuk ke project JSON di `.samp-mcp/textdraws/`, bukan langsung ke source Pawn atau AMX.
 
 Project dapat diubah melalui `TEXTDRAW_PROJECT` dan port preview lokal melalui `TEXTDRAW_PREVIEW_PORT`. Cloudflare Tunnel menggunakan HTTP/2 agar tidak bergantung pada koneksi QUIC/UDP 7844.
