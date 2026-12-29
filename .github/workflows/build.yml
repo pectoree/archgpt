@@ -115,7 +115,7 @@ jobs:
             sleep 1
           done
           test "$editor_ready" = "1"
-          preview_port="$(tr -d '\\r\\n' < .cache/textdraw-preview-port)"
+          preview_port="$(tr -d '\r\n' < .cache/textdraw-preview-port)"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$preview_port/")" = "200"
           editor_token="$(node --input-type=module -e 'import {createHmac} from "node:crypto"; process.stdout.write(createHmac("sha256", process.env.MCP_PATH_SECRET).update("archantum-textdraw-editor-v1", "utf8").digest("base64url"))')"
           editor_url="http://127.0.0.1:$PORT/textdraw/$editor_token/"
