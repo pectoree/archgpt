@@ -1,11 +1,8 @@
 {
-  "id": "assistant-textdraw-preview-20261229",
-  "tool": "textdraw_preview",
+  "id": "assistant-textdraw-shot-20261229",
+  "tool": "textdraw_screenshot",
   "args": {
     "project": "assistanttest",
-    "serve": false,
-    "exportPng": false,
-    "inlineAssets": true,
-    "maxTextureSize": 128
+    "overlay": true
   }
 }
