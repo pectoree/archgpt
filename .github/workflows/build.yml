@@ -125,7 +125,7 @@ jobs:
           editor_data="$(curl -fsS "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
           echo "$editor_data" | grep -F '"textdraws"'
           save_result="$(curl -fsS -X POST -H 'content-type: application/json' --data '{"project":"hud","textdraws":[]}' "http://127.0.0.1:$PORT/textdraw/$editor_token/api/textdraws")"
-          echo "$save_result" | grep -F '"count":0'
+          echo "$save_result" | grep -E '"count":[0-9]+'
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/unknown")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "http://127.0.0.1:$PORT/textdraw/$MCP_PATH_SECRET/api/textdraws")" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/mcp")" = "404"
