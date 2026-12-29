@@ -25,6 +25,7 @@ import puppeteer from 'puppeteer-core';
 import { registerRpSftpTools } from './rp-sftp.js';
 import { registerGithubSourceTools } from './github-source.js';
 import { resolveMirrorPath } from './mirror-path.js';
+import { resolveSampEndpoint } from './query-config.js';
 
 // dotenv quiet mode keeps JSON-RPC on stdout clean
 process.env.DOTENV_CONFIG_QUIET = 'true';
@@ -93,8 +94,15 @@ async function resolveAllowedSourceRoot(requested: string): Promise<string> {
 
 async function updateConnection(root: string, hostOverride?: string, portOverride?: number, passOverride?: string) {
     const detected = await pawn.detectFromRoot(root);
-    const host = hostOverride || detected.host || '127.0.0.1';
-    const port = portOverride || detected.port;
+    const endpoint = resolveSampEndpoint({
+      hostOverride,
+      portOverride,
+      detectedHost: detected.host,
+      detectedPort: detected.port,
+      envHost: process.env.SAMP_QUERY_HOST,
+      envPort: process.env.SAMP_QUERY_PORT,
+    });
+    const { host, port } = endpoint;
     const password = passOverride || detected.password;
     
     client?.close(); // close previous socket before replacing
@@ -107,9 +115,12 @@ async function updateConnection(root: string, hostOverride?: string, portOverrid
 
 async function getTempClient(address?: string): Promise<SampClient> {
     if (address) {
-        const [host, portStr] = address.split(':');
-        const port = portStr ? parseInt(portStr, 10) : 7777;
-        return new SampClient(host, port);
+        const endpoint = resolveSampEndpoint({
+          address,
+          envHost: process.env.SAMP_QUERY_HOST,
+          envPort: process.env.SAMP_QUERY_PORT,
+        });
+        return new SampClient(endpoint.host, endpoint.port);
     }
     ensureRoot();
     return client!;
@@ -1580,7 +1591,7 @@ server.tool(
   async ({ action, project, port }) => {
     try {
       if (action === 'status') {
-        return { content: [{ type: "text" as const, text: textdraw.previewServerStatus() }] };
+        return { content: [{ type: "text" as const, text: await textdraw.previewServerStatus() }] };
       }
       if (action === 'stop') {
         return { content: [{ type: "text" as const, text: await textdraw.stopPreviewServer() }] };
