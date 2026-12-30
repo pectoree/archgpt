@@ -276,6 +276,11 @@ try {
     );
     const visibleBounds = screenshotMeta?.bounds?.filter((b) => b.visible) ?? [];
     check('textdraw_screenshot returns pixel and 640x448 grid bounds', screenshotMeta?.overlay === true && screenshotMeta?.bounds?.length === 3 && visibleBounds.length > 0 && visibleBounds.every((b) => typeof b.id === 'string' && typeof b.x === 'number' && typeof b.y === 'number' && typeof b.gridY === 'number'), `${visibleBounds.length} visible bounds`);
+    check(
+        'textdraw_screenshot returns non-zero painted bounds for rendered textdraws',
+        visibleBounds.every((b) => b.width > 0 && b.height > 0),
+        JSON.stringify(visibleBounds.map((b) => ({ id: b.id, width: b.width, height: b.height }))),
+    );
     check('screenshot pixel/grid Y mapping matches 640x480 scaling', visibleBounds.every((b) => Math.abs(b.y - b.gridY * (480 / 448)) <= 0.05), 'grid Y × 480/448 = screenshot pixel Y');
 
     const status = String(await call('textdraw_preview_server', { action: 'status' }));
