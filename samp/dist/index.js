@@ -18,10 +18,11 @@ import puppeteer from 'puppeteer-core';
 import { registerRpSftpTools } from './rp-sftp.js';
 import { registerGithubSourceTools } from './github-source.js';
 import { resolveMirrorPath } from './mirror-path.js';
+import { resolveSampEndpoint } from './query-config.js';
 // dotenv quiet mode keeps JSON-RPC on stdout clean
 process.env.DOTENV_CONFIG_QUIET = 'true';
 dotenv.config({ quiet: true });
-const APP_VERSION = "1.0.14";
+const APP_VERSION = "1.0.15";
 const server = new McpServer({
     name: "samp-mcp-server",
     version: APP_VERSION
@@ -66,8 +67,15 @@ async function resolveAllowedSourceRoot(requested) {
 }
 async function updateConnection(root, hostOverride, portOverride, passOverride) {
     const detected = await pawn.detectFromRoot(root);
-    const host = hostOverride || detected.host || '127.0.0.1';
-    const port = portOverride || detected.port;
+    const endpoint = resolveSampEndpoint({
+        hostOverride,
+        portOverride,
+        detectedHost: detected.host,
+        detectedPort: detected.port,
+        envHost: process.env.SAMP_QUERY_HOST,
+        envPort: process.env.SAMP_QUERY_PORT,
+    });
+    const { host, port } = endpoint;
     const password = passOverride || detected.password;
     client?.close(); // close previous socket before replacing
     client = new SampClient(host, port, password);
@@ -78,9 +86,12 @@ async function updateConnection(root, hostOverride, portOverride, passOverride) 
 }
 async function getTempClient(address) {
     if (address) {
-        const [host, portStr] = address.split(':');
-        const port = portStr ? parseInt(portStr, 10) : 7777;
-        return new SampClient(host, port);
+        const endpoint = resolveSampEndpoint({
+            address,
+            envHost: process.env.SAMP_QUERY_HOST,
+            envPort: process.env.SAMP_QUERY_PORT,
+        });
+        return new SampClient(endpoint.host, endpoint.port);
     }
     ensureRoot();
     return client;
@@ -1231,7 +1242,7 @@ server.tool("textdraw_preview_server", "Start/stop/status of the live textdraw p
 }, async ({ action, project, port }) => {
     try {
         if (action === 'status') {
-            return { content: [{ type: "text", text: textdraw.previewServerStatus() }] };
+            return { content: [{ type: "text", text: await textdraw.previewServerStatus() }] };
         }
         if (action === 'stop') {
             return { content: [{ type: "text", text: await textdraw.stopPreviewServer() }] };
