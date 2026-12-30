@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { createGitHubVariableUpdater } from "./scripts/github-variable.mjs";
 import { ensureNgrokBinary, ngrokOriginFromOutput, ngrokTunnelArgs } from "./scripts/ngrok.mjs";
 import { appendLog, initializeLogFile, installConsoleLogCapture } from "./scripts/log-capture.mjs";
+import { buildSampRuntime } from "./scripts/build-runtime.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const LOG_FILE = path.join(APP_DIR, "logs.txt");
@@ -517,6 +518,9 @@ async function start() {
   console.log(`[Archantum MCP] Node ${process.version}`);
   console.log(`[Archantum MCP] Port ${PORT}`);
   console.log(`[Archantum MCP] MCP_API_KEY SHA-256 fingerprint: ${createHash("sha256").update(MCP_API_KEY, "utf8").digest("hex").slice(0, 8)}`);
+  console.log("[Archantum MCP] Build: compiling SA-MP TypeScript runtime...");
+  const runtimeBuild = await buildSampRuntime({ appDir: APP_DIR });
+  console.log(`[Archantum MCP] Build: verified ${runtimeBuild.files.length} runtime files; query endpoint and UDP client are current.`);
   const identity = await buildIdentity();
   console.log(`[Archantum MCP] Commit: ${identity.commit}`);
   console.log(`[Archantum MCP] Build hash: ${identity.fileHash}`);
