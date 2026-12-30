@@ -76,34 +76,43 @@ const gamemode = [
 
 const playerArrayGamemode = [
     '#include <a_samp>',
+    'new Text:gHudGlobal[2];',
+    'new Text:gHudPerPlayer[MAX_PLAYERS];',
     'new PlayerText:SpeedoTD[MAX_PLAYERS][2];',
+    'public OnGameModeInit()',
+    '{',
+    '    gHudGlobal[0] = TextDrawCreate(10.0, 10.0, "global one");',
+    '    gHudGlobal[1] = TextDrawCreate(20.0, 10.0, "global two");',
+    '    return 1;',
+    '}',
     'public OnPlayerConnect(playerid)',
     '{',
+    '    gHudPerPlayer[playerid] = TextDrawCreate(30.0, 30.0, "personal global");',
     '    for (new i = 0; i < 2; i++)',
     '    {',
     '        if (i == 0) SpeedoTD[playerid][0] = CreatePlayerTextDraw(playerid, 100.0, 200.0, "speed");',
     '        else SpeedoTD[playerid][1] = CreatePlayerTextDraw(playerid, 140.0, 200.0, "fuel");',
     '    }',
-    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][0], "SPD");',
-    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][0], 0.25, 1.0);',
-    '    PlayerTextDrawTextSize(playerid, SpeedoTD[playerid][0], 30.0, 12.0);',
-    '    PlayerTextDrawSetPos(playerid, SpeedoTD[playerid][0], 102.0, 202.0);',
-    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][0], 0xFFFFFFFF);',
-    '    PlayerTextDrawBoxColor(playerid, SpeedoTD[playerid][0], 0x000000AA);',
-    '    PlayerTextDrawBackgroundColor(playerid, SpeedoTD[playerid][0], 0x00000000);',
-    '    PlayerTextDrawAlignment(playerid, SpeedoTD[playerid][0], 1);',
-    '    PlayerTextDrawFont(playerid, SpeedoTD[playerid][0], 1);',
-    '    PlayerTextDrawSetOutline(playerid, SpeedoTD[playerid][0], 1);',
-    '    PlayerTextDrawSetShadow(playerid, SpeedoTD[playerid][0], 1);',
-    '    PlayerTextDrawSetProportional(playerid, SpeedoTD[playerid][0], 1);',
-    '    PlayerTextDrawUseBox(playerid, SpeedoTD[playerid][0], 1);',
-    '    PlayerTextDrawSetSelectable(playerid, SpeedoTD[playerid][0], 1);',
-    '    PlayerTextDrawSetPreviewModel(playerid, SpeedoTD[playerid][0], 411);',
-    '    PlayerTextDrawSetPreviewRot(playerid, SpeedoTD[playerid][0], 0.0, 0.0, 0.0, 1.0);',
-    '    PlayerTextDrawSetPreviewVehCol(playerid, SpeedoTD[playerid][0], 1, 2);',
-    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][1], "FUEL");',
-    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][1], 0.30, 1.1);',
-    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][1], 0x00FF00FF);',
+    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][0], "SPD");
+    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][0], 0.25, 1.0);
+    '    PlayerTextDrawTextSize(playerid, SpeedoTD[playerid][0], 30.0, 12.0);
+    '    PlayerTextDrawSetPos(playerid, SpeedoTD[playerid][0], 102.0, 202.0);
+    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][0], 0xFFFFFFFF);
+    '    PlayerTextDrawBoxColor(playerid, SpeedoTD[playerid][0], 0x000000AA);
+    '    PlayerTextDrawBackgroundColor(playerid, SpeedoTD[playerid][0], 0x00000000);
+    '    PlayerTextDrawAlignment(playerid, SpeedoTD[playerid][0], 1);
+    '    PlayerTextDrawFont(playerid, SpeedoTD[playerid][0], 1);
+    '    PlayerTextDrawSetOutline(playerid, SpeedoTD[playerid][0], 1);
+    '    PlayerTextDrawSetShadow(playerid, SpeedoTD[playerid][0], 1);
+    '    PlayerTextDrawSetProportional(playerid, SpeedoTD[playerid][0], 1);
+    '    PlayerTextDrawUseBox(playerid, SpeedoTD[playerid][0], 1);
+    '    PlayerTextDrawSetSelectable(playerid, SpeedoTD[playerid][0], 1);
+    '    PlayerTextDrawSetPreviewModel(playerid, SpeedoTD[playerid][0], 411);
+    '    PlayerTextDrawSetPreviewRot(playerid, SpeedoTD[playerid][0], 0.0, 0.0, 0.0, 1.0);
+    '    PlayerTextDrawSetPreviewVehCol(playerid, SpeedoTD[playerid][0], 1, 2);
+    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][1], "FUEL");
+    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][1], 0.30, 1.1);
+    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][1], 0x00FF00FF);
     '    return 1;',
     '}',
     '',
@@ -180,8 +189,8 @@ try {
     const playerArrayPath = path.join(root, 'gamemodes', 'player-array.pwn');
     await writeFile(playerArrayPath, playerArrayGamemode, 'utf8');
     const playerArrayImport = await call('textdraw_import', { project: 'player-array', path: 'gamemodes/player-array.pwn', mode: 'replace' });
-    check('Pawn parser imports two distinct two-dimensional PlayerTextDraw array cells',
-        playerArrayImport.imported === 2 && playerArrayImport.created?.includes('SpeedoTD[playerid][0]') && playerArrayImport.created?.includes('SpeedoTD[playerid][1]'),
+    check('Pawn parser imports global, per-player global and two-dimensional PlayerTextDraw arrays',
+        playerArrayImport.imported === 5 && playerArrayImport.created?.includes('gHudGlobal[0]') && playerArrayImport.created?.includes('gHudGlobal[1]') && playerArrayImport.created?.includes('gHudPerPlayer[playerid]') && playerArrayImport.created?.includes('SpeedoTD[playerid][0]') && playerArrayImport.created?.includes('SpeedoTD[playerid][1]'),
         playerArrayImport.created?.join(', ') ?? 'no names');
     const playerArrayList = await call('textdraw_list', { project: 'player-array' });
     const speedTd = playerArrayList.textdraws?.find((td) => td.name === 'SpeedoTD[playerid][0]');
@@ -193,6 +202,24 @@ try {
         speedTd?.box === true && speedTd?.selectable === true && speedTd?.previewModel === 411 &&
         fuelTd?.text === 'FUEL' && fuelTd?.x === 140 && fuelTd?.y === 200 && fuelTd?.letterWidth === 0.3,
         JSON.stringify({ speedTd, fuelTd }));
+    const arrayModule = String(await call('textdraw_export', { project: 'player-array', mode: 'module' }));
+    check('module exporter groups array declarations with valid Pawn dimensions',
+        arrayModule.includes('new Text:gHudGlobal[2];') &&
+        arrayModule.includes('new Text:gHudPerPlayer[MAX_PLAYERS];') &&
+        arrayModule.includes('new PlayerText:SpeedoTD[MAX_PLAYERS][2];'),
+        arrayModule.split('\n').filter((line) => line.startsWith('new ')).join('\n'));
+    check('module exporter initializes global and per-player TextDraws in the correct hooks',
+        arrayModule.includes('hook OnGameModeInit()') &&
+        arrayModule.includes('gHudGlobal[0] = TextDrawCreate(') &&
+        arrayModule.includes('hook OnPlayerConnect(playerid)') &&
+        arrayModule.includes('gHudPerPlayer[playerid] = TextDrawCreate(') &&
+        arrayModule.includes('SpeedoTD[playerid][0] = CreatePlayerTextDraw('),
+        'global arrays use OnGameModeInit; per-player arrays use OnPlayerConnect');
+    check('module show/hide uses exact PlayerTextDraw array elements once',
+        arrayModule.includes('PlayerTextDrawShow(playerid, SpeedoTD[playerid][0]);') &&
+        arrayModule.includes('PlayerTextDrawHide(playerid, SpeedoTD[playerid][0]);') &&
+        !arrayModule.includes('SpeedoTD[playerid][0][playerid]'),
+        'array element expression');
     const playerArrayShot = await client.callTool({ name: 'textdraw_screenshot', arguments: { project: 'player-array', overlay: true } });
     const playerArrayImage = (playerArrayShot.content ?? []).find((block) => block.type === 'image');
     const playerArrayPng = playerArrayImage?.type === 'image' ? Buffer.from(playerArrayImage.data, 'base64') : Buffer.alloc(0);
@@ -202,7 +229,7 @@ try {
     check('array PlayerTextDraw screenshot renders both distinct definitions',
         playerArrayPng.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
         playerArrayPng.readUInt32BE(16) === 640 && playerArrayPng.readUInt32BE(20) === 480 &&
-        playerArrayMeta?.bounds?.length === 2,
+        playerArrayMeta?.bounds?.length === 5,
         `${playerArrayMeta?.bounds?.length ?? 0} bounds`);
 
 
