@@ -239,26 +239,36 @@ jobs:
             exit 1
           fi
       - name: Package hosting delta ZIP
+        shell: bash
         run: |
           set -euo pipefail
           stage="$RUNNER_TEMP/archgpt-hosting-delta"
-          mkdir -p "$stage/scripts" "$stage/samp/dist"
-          cp index.js "$stage/"
-          git show HEAD:logs.txt > "$stage/logs.txt"
-          cp scripts/log-capture.mjs "$stage/scripts/"
-          cp scripts/ngrok.mjs "$stage/scripts/"
-          cp samp/dist/index.js "$stage/samp/dist/"
-          cp samp/dist/textdraw.js "$stage/samp/dist/"
-          printf '%s\n' "{\"commit\":\"$GITHUB_SHA\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
+          mkdir -p "$stage"
+          base="${GITHUB_EVENT_BEFORE:-}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD^)"
+          fi
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              .github/workflows/*|node_modules/*|samp/node_modules/*|.env|.env.*|logs.txt) continue ;;
+            esac
+            [[ -f "$file" ]] || continue
+            mkdir -p "$stage/$(dirname "$file")"
+            cp -- "$file" "$stage/$file"
+          done < <(git diff --name-only -z "$base" HEAD)
+          for required in index.js client.js query-config.js; do
+            test -s "$stage/samp/dist/$required" || {
+              echo "Missing changed runtime file in hosting delta: samp/dist/$required"
+              exit 1
+            }
+          done
+          grep -F "resolveSampEndpoint" "$stage/samp/dist/index.js"
+          grep -F "remote.address" "$stage/samp/dist/client.js"
+          grep -F "DEFAULT_SAMP_QUERY_HOST" "$stage/samp/dist/query-config.js"
+          printf '%s\n' "{\"commit\":\"$(git rev-parse HEAD)\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host-delta.zip" .)
           unzip -t "$RUNNER_TEMP/archgpt-connect-host-delta.zip"
-          expected="$(printf '%s\n' 'build-info.json' 'index.js' 'logs.txt' 'samp/dist/index.js' 'samp/dist/textdraw.js' 'scripts/log-capture.mjs' 'scripts/ngrok.mjs' | sort)"
-          actual="$(unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -v -E '^(scripts/|samp/|samp/dist/)$' | sort)"
-          test "$actual" = "$expected"
-          if unzip -Z1 "$RUNNER_TEMP/archgpt-connect-host-delta.zip" | grep -E '(^|/)\.env($|\.)'; then
-            echo "Unexpected environment file in delta ZIP"
-            exit 1
-          fi
+          unzip -l "$RUNNER_TEMP/archgpt-connect-host-delta.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: archgpt-connect-host-delta
