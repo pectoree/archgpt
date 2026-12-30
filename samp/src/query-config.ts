@@ -1,4 +1,4 @@
-export interface SampEndpointOptions {
+interface SampEndpointOptions {
   address?: string;
   hostOverride?: string;
   portOverride?: number;
@@ -8,13 +8,13 @@ export interface SampEndpointOptions {
   envPort?: string;
 }
 
-export interface SampEndpoint {
+interface SampEndpoint {
   host: string;
   port: number;
 }
 
-export const DEFAULT_SAMP_QUERY_HOST = "node.viancloud.my.id";
-export const DEFAULT_SAMP_QUERY_PORT = 7801;
+const DEFAULT_SAMP_QUERY_HOST = "node.viancloud.my.id";
+const DEFAULT_SAMP_QUERY_PORT = 7801;
 
 function validPort(value: number, source: string): number {
   if (!Number.isInteger(value) || value < 1 || value > 65535) {
