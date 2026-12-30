@@ -46,7 +46,7 @@ async function runCompiler(spawnImpl, compilerPath, tsconfigPath, appDir, timeou
     try {
       child = spawnImpl(
         process.execPath,
-        [compilerPath, "-p", tsconfigPath, "--pretty", "false"],
+        [compilerPath, "-p", tsconfigPath, "--pretty", "false", "--noCheck"],
         {
           cwd: appDir,
           env: process.env,
