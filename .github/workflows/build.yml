@@ -256,17 +256,17 @@ jobs:
             mkdir -p "$stage/$(dirname "$file")"
             cp -- "$file" "$stage/$file"
           done < <(git diff --name-only -z "$base" HEAD)
-          for required in index.js client.js query-config.js; do
-  source="samp/dist/$required"
-  target="$stage/$source"
-  test -s "$source" || {
-    echo "Missing built runtime file: $source"
-    exit 1
-  }
-  mkdir -p "$(dirname "$target")"
-  cp -- "$source" "$target"
-done
-grep -F "resolveSampEndpoint" "$stage/samp/dist/index.js"
+                    for required in index.js client.js query-config.js; do
+            source="samp/dist/$required"
+            target="$stage/$source"
+            test -s "$source" || {
+              echo "Missing built runtime file: $source"
+              exit 1
+            }
+            mkdir -p "$(dirname "$target")"
+            cp -- "$source" "$target"
+          done
+          grep -F "resolveSampEndpoint" "$stage/samp/dist/index.js"
           grep -F "remote.address" "$stage/samp/dist/client.js"
           grep -F "DEFAULT_SAMP_QUERY_HOST" "$stage/samp/dist/query-config.js"
           printf '%s\n' "{\"commit\":\"$(git rev-parse HEAD)\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
