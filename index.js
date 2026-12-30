@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { createGitHubVariableUpdater } from "./scripts/github-variable.mjs";
 import { ensureNgrokBinary, ngrokOriginFromOutput, ngrokTunnelArgs } from "./scripts/ngrok.mjs";
 import { appendLog, initializeLogFile, installConsoleLogCapture } from "./scripts/log-capture.mjs";
-import { buildSampRuntime } from "./scripts/build-runtime.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const LOG_FILE = path.join(APP_DIR, "logs.txt");
@@ -556,9 +555,25 @@ async function start() {
   console.log(`[Archantum MCP] Node ${process.version}`);
   console.log(`[Archantum MCP] Port ${PORT}`);
   console.log(`[Archantum MCP] MCP_API_KEY SHA-256 fingerprint: ${createHash("sha256").update(MCP_API_KEY, "utf8").digest("hex").slice(0, 8)}`);
-  console.log("[Archantum MCP] Build: compiling SA-MP TypeScript runtime...");
-  const runtimeBuild = await buildSampRuntime({ appDir: APP_DIR });
-  console.log(`[Archantum MCP] Build: verified ${runtimeBuild.files.length} runtime files; query endpoint and UDP client are current.`);
+  console.log("[Archantum MCP] Build: checking precompiled SA-MP runtime...");
+  const runtimeFiles = [
+    ["index.js", "resolveSampEndpoint"],
+    ["client.js", "remote.address"],
+    ["query-config.js", "DEFAULT_SAMP_QUERY_HOST"],
+  ];
+  for (const [file, marker] of runtimeFiles) {
+    const runtimePath = path.join(APP_DIR, "samp", "dist", file);
+    let source;
+    try {
+      source = await readFile(runtimePath, "utf8");
+    } catch {
+      throw new Error("Precompiled runtime missing: samp/dist/" + file + ". Build it in GitHub Actions before deploying.");
+    }
+    if (!source.includes(marker)) {
+      throw new Error("Precompiled runtime is outdated or invalid: samp/dist/" + file + ". Rebuild it in GitHub Actions.");
+    }
+  }
+  console.log("[Archantum MCP] Build: verified " + runtimeFiles.length + " precompiled runtime files; startup compilation skipped.");
   const identity = await buildIdentity();
   console.log(`[Archantum MCP] Commit: ${identity.commit} (${identity.commitSource})`);
   if (identity.declaredCommit && identity.commit !== identity.declaredCommit) {
