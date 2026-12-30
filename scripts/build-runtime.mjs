@@ -72,9 +72,9 @@ async function runCompiler(spawnImpl, compilerPath, tsconfigPath, appDir, timeou
         finish(null, { stdout, stderr });
         return;
       }
-      const details = [stdout.trim(), stderr.trim()].filter(Boolean).join("\\n");
+      const details = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n");
       finish(new Error(
-        `TypeScript build failed (exit ${code ?? "unknown"}${signal ? `, signal ${signal}` : ""}).${details ? `\\n${details}` : ""}`,
+        `TypeScript build failed (exit ${code ?? "unknown"}${signal ? `, signal ${signal}` : ""}).${details ? `\n${details}` : ""}`,
       ));
     });
   });
