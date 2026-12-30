@@ -54,7 +54,9 @@ jobs:
         run: |
           node --check index.js
           node --test scripts/log-capture.test.mjs scripts/mcp-call.test.mjs scripts/github-variable.test.mjs
-      - name: Install samp-mcp dependencies
+      - name: Install root gateway dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install samp-mcp lint and regression dependencies
         run: npm install --prefix samp --no-audit --no-fund
       - name: Lint and build TextDraw editor
         run: |
