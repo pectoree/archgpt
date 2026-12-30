@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - connect/host
+      - fix/query-endpoint
     paths-ignore:
       - "samp/dist/**"
       - "package-lock.json"
@@ -20,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: connect/host
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "21.7.3"
@@ -47,9 +48,9 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package-lock.json samp/dist
             git commit -m "Refresh Node 21 lockfile and compiled tool"
-            git fetch origin connect/host
-            git rebase origin/connect/host
-            git push origin HEAD:connect/host
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           fi
       - name: Install bridge dependencies from lockfile
         run: npm ci --no-audit --no-fund
@@ -62,9 +63,9 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add samp/dist
             git commit -m "Build local samp-mcp dist"
-            git fetch origin connect/host
-            git rebase origin/connect/host
-            git push origin HEAD:connect/host
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           fi
       - name: Verify committed dist matches source build
         run: git diff --exit-code -- samp/dist
