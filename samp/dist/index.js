@@ -1193,12 +1193,41 @@ server.tool("textdraw_screenshot", "Render a textdraw project to a 640x480 PNG i
             const round = (value) => Math.round(value * 100) / 100;
             const bounds = Array.from(stage.querySelectorAll('.td')).map((element) => {
                 const rect = element.getBoundingClientRect();
-                const visible = getComputedStyle(element).display !== 'none'
-                    && getComputedStyle(element).visibility !== 'hidden';
-                const pixelX = round(rect.left - stageRect.left);
-                const pixelY = round(rect.top - stageRect.top);
-                const pixelWidth = round(rect.width);
-                const pixelHeight = round(rect.height);
+                const elementStyle = getComputedStyle(element);
+                const visible = elementStyle.display !== 'none'
+                    && elementStyle.visibility !== 'hidden';
+                // Textdraw wrappers intentionally have no intrinsic dimensions;
+                // the actual glyph canvases, sprites, model images and box layers
+                // are absolute-positioned descendants. Measure their union instead
+                // of returning a misleading 0x0 wrapper rectangle.
+                const paintedRects = Array.from(element.querySelectorAll('*'))
+                    .filter((child) => {
+                    const style = getComputedStyle(child);
+                    if (style.display === 'none' || style.visibility === 'hidden')
+                        return false;
+                    const childRect = child.getBoundingClientRect();
+                    return childRect.width > 0 && childRect.height > 0;
+                })
+                    .map((child) => child.getBoundingClientRect());
+                if (rect.width > 0 && rect.height > 0)
+                    paintedRects.unshift(rect);
+                const paintedRect = paintedRects.length
+                    ? paintedRects.reduce((bounds, current) => ({
+                        left: Math.min(bounds.left, current.left),
+                        top: Math.min(bounds.top, current.top),
+                        right: Math.max(bounds.right, current.right),
+                        bottom: Math.max(bounds.bottom, current.bottom),
+                    }), {
+                        left: paintedRects[0].left,
+                        top: paintedRects[0].top,
+                        right: paintedRects[0].right,
+                        bottom: paintedRects[0].bottom,
+                    })
+                    : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+                const pixelX = round(paintedRect.left - stageRect.left);
+                const pixelY = round(paintedRect.top - stageRect.top);
+                const pixelWidth = round(paintedRect.right - paintedRect.left);
+                const pixelHeight = round(paintedRect.bottom - paintedRect.top);
                 const item = {
                     id: element.dataset.id || '',
                     name: labels[element.dataset.id || ''] || '',
