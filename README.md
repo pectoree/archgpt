@@ -43,7 +43,7 @@ Untuk kembali ke Cloudflare, hapus `TUNNEL_PROVIDER` atau set `TUNNEL_PROVIDER=c
 4. Atur `MCP_API_KEY` melalui environment variables panel atau file `.env` di folder aplikasi. Minimal 32 karakter; jangan commit file `.env` dan jangan cetak nilainya ke log.
 5. Restart aplikasi.
 
-Folder `samp/dist` di-commit bersama source. Startup panel menjalankan `node index.js` secara langsung, jadi aplikasi tidak bergantung pada `prestart`; startup memverifikasi bahwa `node_modules/.bin/samp-mcp` benar-benar mengarah ke `samp/dist/index.js` lokal dan mencetak versi serta SHA-256 entrypoint.
+Folder `samp/dist` di-commit bersama source sebagai fallback. Karena panel menjalankan `node index.js` secara langsung, `index.js` mengompilasi ulang `samp/src` ke `samp/dist` memakai TypeScript sebelum gateway dinyalakan; mekanisme ini tidak bergantung pada `prestart` atau perintah Console manual. Startup memverifikasi artefak `index.js`, `client.js`, dan `query-config.js`, memastikan executable `node_modules/.bin/samp-mcp` mengarah ke `samp/dist/index.js` lokal, lalu mencetak versi, SHA-256 entrypoint, dan hash build. Jika compiler tidak tersedia atau hasil compile tidak lolos verifikasi, gateway gagal start alih-alih menjalankan artefak lama.
 
 ## Endpoint
 
@@ -84,3 +84,7 @@ MCP process harus memiliki akses filesystem ke folder server SA-MP. Jika hosting
 Saat gateway berjalan, bridge menyiapkan editor TextDraw otomatis dari source mirror (default project `hud`). Setelah tunnel terhubung, console mencetak baris **TextDraw editor URL**. Buka URL lengkap itu di Chrome Android atau browser PC; alamat domain tunnel saja bukan halaman editor. Perubahan Save hanya masuk ke project JSON di `.samp-mcp/textdraws/`, bukan langsung ke source Pawn atau AMX.
 
 Project dapat diubah melalui `TEXTDRAW_PROJECT` dan port preview lokal melalui `TEXTDRAW_PREVIEW_PORT`. Cloudflare Tunnel menggunakan HTTP/2 agar tidak bergantung pada koneksi QUIC/UDP 7844.
+
+## SA-MP query endpoint
+
+The MCP source mirror does not include `server.cfg`, so configure the live query target with `SAMP_QUERY_HOST` and `SAMP_QUERY_PORT`. The defaults for this deployment are `node.viancloud.my.id:7801`; an explicit `address` passed to the query tools overrides these values. Hostnames are resolved to IPv4 before the SA-MP query packet is assembled.

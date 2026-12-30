@@ -3,7 +3,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import * as dotenv from 'dotenv';
-import { readFile, realpath } from 'fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, mkdir, readFile, realpath, rm, statfs } from 'fs/promises';
 import { createHmac } from 'node:crypto';
 import pathModule from 'node:path';
 import { SampClient } from './client.js';
@@ -18,10 +19,11 @@ import puppeteer from 'puppeteer-core';
 import { registerRpSftpTools } from './rp-sftp.js';
 import { registerGithubSourceTools } from './github-source.js';
 import { resolveMirrorPath } from './mirror-path.js';
+import { resolveSampEndpoint } from './query-config.js';
 // dotenv quiet mode keeps JSON-RPC on stdout clean
 process.env.DOTENV_CONFIG_QUIET = 'true';
 dotenv.config({ quiet: true });
-const APP_VERSION = "1.0.14";
+const APP_VERSION = "1.0.15";
 const server = new McpServer({
     name: "samp-mcp-server",
     version: APP_VERSION
@@ -66,8 +68,15 @@ async function resolveAllowedSourceRoot(requested) {
 }
 async function updateConnection(root, hostOverride, portOverride, passOverride) {
     const detected = await pawn.detectFromRoot(root);
-    const host = hostOverride || detected.host || '127.0.0.1';
-    const port = portOverride || detected.port;
+    const endpoint = resolveSampEndpoint({
+        hostOverride,
+        portOverride,
+        detectedHost: detected.host,
+        detectedPort: detected.port,
+        envHost: process.env.SAMP_QUERY_HOST,
+        envPort: process.env.SAMP_QUERY_PORT,
+    });
+    const { host, port } = endpoint;
     const password = passOverride || detected.password;
     client?.close(); // close previous socket before replacing
     client = new SampClient(host, port, password);
@@ -78,9 +87,12 @@ async function updateConnection(root, hostOverride, portOverride, passOverride) 
 }
 async function getTempClient(address) {
     if (address) {
-        const [host, portStr] = address.split(':');
-        const port = portStr ? parseInt(portStr, 10) : 7777;
-        return new SampClient(host, port);
+        const endpoint = resolveSampEndpoint({
+            address,
+            envHost: process.env.SAMP_QUERY_HOST,
+            envPort: process.env.SAMP_QUERY_PORT,
+        });
+        return new SampClient(endpoint.host, endpoint.port);
     }
     ensureRoot();
     return client;
@@ -126,6 +138,39 @@ const ensureRoot = () => {
         throw new Error("No SAMP server root set. Use 'set_server_root' first.");
     }
 };
+/**
+ * Chromium and Puppeteer both use node:os.tmpdir() for unpacked runtime files
+ * and temporary browser profiles. Some hosting panels mount /tmp with a much
+ * smaller quota than the main container disk, so use a writable cache inside
+ * the configured project filesystem instead.
+ */
+async function prepareTextdrawBrowserTempDir(root) {
+    const realRoot = await realpath(root);
+    const requestedDir = pathModule.join(realRoot, '.samp-mcp', 'runtime-tmp');
+    await mkdir(requestedDir, { recursive: true });
+    const directory = await realpath(requestedDir);
+    const rootPrefix = realRoot.endsWith(pathModule.sep) ? realRoot : `${realRoot}${pathModule.sep}`;
+    if (!directory.startsWith(rootPrefix)) {
+        throw new Error('TextDraw temporary directory resolved outside the configured project root.');
+    }
+    // Verify that the selected filesystem accepts real directory writes.
+    const probe = await mkdtemp(pathModule.join(directory, '.write-test-'));
+    await rm(probe, { recursive: true, force: true });
+    // Chromium needs more headroom on its first extraction; cached installs
+    // only need room for a transient Puppeteer profile and screenshot data.
+    const chromiumCached = existsSync(pathModule.join(directory, 'chromium'))
+        && existsSync(pathModule.join(directory, 'fonts'))
+        && existsSync(pathModule.join(directory, 'libGLESv2.so'));
+    const filesystem = await statfs(directory);
+    const availableBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+    const requiredBytes = chromiumCached ? 64 * 1024 * 1024 : 512 * 1024 * 1024;
+    if (!Number.isFinite(availableBytes) || availableBytes < requiredBytes) {
+        const availableMiB = Math.max(0, Math.floor(availableBytes / (1024 * 1024)));
+        const requiredMiB = Math.ceil(requiredBytes / (1024 * 1024));
+        throw new Error(`TextDraw browser temp filesystem has ${availableMiB} MiB free; at least ${requiredMiB} MiB is required in ${directory}.`);
+    }
+    return { directory, availableBytes, chromiumCached };
+}
 function textdrawAccessToken(secret) {
     return createHmac("sha256", secret)
         .update("archantum-textdraw-editor-v1", "utf8")
@@ -1086,11 +1131,21 @@ server.tool("textdraw_screenshot", "Render a textdraw project to a 640x480 PNG i
     overlay: z.boolean().optional().describe('Draw each textdraw bounding box and id label over the screenshot (default false)'),
 }, async ({ project, overlay }) => {
     let browser;
+    let runtimeTemp;
     try {
         ensureRoot();
+        const root = pawn.serverRoot;
+        if (!root)
+            throw new Error("No SAMP server root set. Use 'set_server_root' first.");
+        runtimeTemp = await prepareTextdrawBrowserTempDir(root);
+        // Node's os.tmpdir() reads TMPDIR at call time. Keep this setting for the
+        // process lifetime so Chromium extraction and Puppeteer profiles share
+        // the same known-writable filesystem, rather than a potentially tiny /tmp.
+        process.env.TMPDIR = runtimeTemp.directory;
         const projectName = project || 'default';
         const preview = await textdraw.buildPreview(projectName, {
-            exportPng: true,
+            // Assets are embedded in the HTML below; avoid writing redundant PNGs.
+            exportPng: false,
             inlineAssets: true,
             maxTextureSize: 256,
         });
@@ -1138,12 +1193,41 @@ server.tool("textdraw_screenshot", "Render a textdraw project to a 640x480 PNG i
             const round = (value) => Math.round(value * 100) / 100;
             const bounds = Array.from(stage.querySelectorAll('.td')).map((element) => {
                 const rect = element.getBoundingClientRect();
-                const visible = getComputedStyle(element).display !== 'none'
-                    && getComputedStyle(element).visibility !== 'hidden';
-                const pixelX = round(rect.left - stageRect.left);
-                const pixelY = round(rect.top - stageRect.top);
-                const pixelWidth = round(rect.width);
-                const pixelHeight = round(rect.height);
+                const elementStyle = getComputedStyle(element);
+                const visible = elementStyle.display !== 'none'
+                    && elementStyle.visibility !== 'hidden';
+                // Textdraw wrappers intentionally have no intrinsic dimensions;
+                // the actual glyph canvases, sprites, model images and box layers
+                // are absolute-positioned descendants. Measure their union instead
+                // of returning a misleading 0x0 wrapper rectangle.
+                const paintedRects = Array.from(element.querySelectorAll('*'))
+                    .filter((child) => {
+                    const style = getComputedStyle(child);
+                    if (style.display === 'none' || style.visibility === 'hidden')
+                        return false;
+                    const childRect = child.getBoundingClientRect();
+                    return childRect.width > 0 && childRect.height > 0;
+                })
+                    .map((child) => child.getBoundingClientRect());
+                if (rect.width > 0 && rect.height > 0)
+                    paintedRects.unshift(rect);
+                const paintedRect = paintedRects.length
+                    ? paintedRects.reduce((bounds, current) => ({
+                        left: Math.min(bounds.left, current.left),
+                        top: Math.min(bounds.top, current.top),
+                        right: Math.max(bounds.right, current.right),
+                        bottom: Math.max(bounds.bottom, current.bottom),
+                    }), {
+                        left: paintedRects[0].left,
+                        top: paintedRects[0].top,
+                        right: paintedRects[0].right,
+                        bottom: paintedRects[0].bottom,
+                    })
+                    : { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+                const pixelX = round(paintedRect.left - stageRect.left);
+                const pixelY = round(paintedRect.top - stageRect.top);
+                const pixelWidth = round(paintedRect.right - paintedRect.left);
+                const pixelHeight = round(paintedRect.bottom - paintedRect.top);
                 const item = {
                     id: element.dataset.id || '',
                     name: labels[element.dataset.id || ''] || '',
@@ -1209,14 +1293,24 @@ server.tool("textdraw_screenshot", "Render a textdraw project to a 640x480 PNG i
                         warnings: listed.warnings,
                         missingTextures: preview.missingTextures,
                         missingModels: preview.missingModels,
+                        runtimeTemp: runtimeTemp ? {
+                            directory: runtimeTemp.directory,
+                            freeBytesAtStart: runtimeTemp.availableBytes,
+                            chromiumCachedAtStart: runtimeTemp.chromiumCached,
+                        } : null,
                     }, null, 2),
                 },
             ],
         };
     }
     catch (error) {
+        const code = typeof error?.code === 'string' ? ` [${error.code}]` : '';
+        const destination = typeof error?.path === 'string' ? ` (${error.path})` : '';
+        const tempInfo = runtimeTemp
+            ? `; temp=${runtimeTemp.directory}; free-at-start=${Math.floor(runtimeTemp.availableBytes / (1024 * 1024))} MiB`
+            : '';
         return {
-            content: [{ type: 'text', text: `Error rendering TextDraw screenshot: ${error.message}` }],
+            content: [{ type: 'text', text: `Error rendering TextDraw screenshot: ${error?.message ?? String(error)}${code}${destination}${tempInfo}` }],
             isError: true,
         };
     }
@@ -1231,7 +1325,7 @@ server.tool("textdraw_preview_server", "Start/stop/status of the live textdraw p
 }, async ({ action, project, port }) => {
     try {
         if (action === 'status') {
-            return { content: [{ type: "text", text: textdraw.previewServerStatus() }] };
+            return { content: [{ type: "text", text: await textdraw.previewServerStatus() }] };
         }
         if (action === 'stop') {
             return { content: [{ type: "text", text: await textdraw.stopPreviewServer() }] };

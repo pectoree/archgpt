@@ -1068,7 +1068,8 @@ export class TextdrawManager {
         server.unref();
         this.previewServer = server;
         this.previewServerPort = chosenPort;
-        await this.buildPreview(projectName, { exportPng: true, inlineAssets: false, maxTextureSize: 256 });
+        // Avoid bulk PNG writes when the hosting workspace has limited disk space.
+        await this.buildPreview(projectName, { exportPng: false, inlineAssets: false, maxTextureSize: 64 });
         const portFile = process.env.TEXTDRAW_PREVIEW_PORT_FILE;
         if (portFile) {
             await fs.mkdir(path.dirname(portFile), { recursive: true });
@@ -1096,11 +1097,30 @@ export class TextdrawManager {
         return `Textdraw preview server stopped (was on http://127.0.0.1:${port}/).`;
     }
 
-    previewServerStatus(): string {
-        if (!this.previewServer) {
-            return 'Textdraw preview server: stopped. Start it with textdraw_preview_server (action=start) or textdraw_preview (serve=true).';
+    async previewServerStatus(): Promise<string> {
+        if (this.previewServer) {
+            return `Textdraw preview server: running at http://127.0.0.1:${this.previewServerPort}/ (project: ${this.previewProject}).`;
         }
-        return `Textdraw preview server: running at http://127.0.0.1:${this.previewServerPort}/ (project: ${this.previewProject}).`;
+
+        const portFile = process.env.TEXTDRAW_PREVIEW_PORT_FILE;
+        if (portFile) {
+            const port = Number((await fs.readFile(portFile, 'utf8').catch(() => '')).trim());
+            if (Number.isInteger(port) && port > 0 && port < 65536) {
+                try {
+                    const response = await fetch(`http://127.0.0.1:${port}/`, {
+                        signal: AbortSignal.timeout(1500),
+                    });
+                    if (response.ok) {
+                        return `Textdraw preview server: running at http://127.0.0.1:${port}/ (project recovered from the preview port file).`;
+                    }
+                } catch {
+                    // A stale port file must not be reported as a live editor.
+                }
+                await fs.rm(portFile, { force: true }).catch(() => undefined);
+            }
+        }
+
+        return 'Textdraw preview server: stopped. Start it with textdraw_preview_server (action=start) or textdraw_preview (serve=true).';
     }
 
     async scanTxds(opts: {
@@ -1570,40 +1590,50 @@ export class TextdrawManager {
     // Pawn renderers
     // -----------------------------------------------------------------------
 
+    private hasPlayerIndex(name: string): boolean {
+        return /\[\s*playerid\s*\]/i.test(name);
+    }
+
+    private playerIndexedName(name: string): string {
+        if (this.hasPlayerIndex(name)) return name;
+        const match = name.match(/^([A-Za-z_]\w*)(.*)$/);
+        return match ? match[1] + '[playerid]' + match[2] : name + '[playerid]';
+    }
+
     private renderStatements(list: TextdrawDef[]): string {
         const chunks: string[] = [];
         for (const td of list) {
-            const varName = td.target === 'player' ? `${td.name}[playerid]` : td.name;
+            const varName = td.target === 'player' ? this.playerIndexedName(td.name) : td.name;
             const prefix = td.target === 'player' ? 'PlayerTextDraw' : 'TextDraw';
             const create = td.target === 'player' ? 'CreatePlayerTextDraw' : 'TextDrawCreate';
             const lines: string[] = [];
-            lines.push(`// ${td.name} — ${td.target}${td.group ? ` · group "${td.group}"` : ''}${td.note ? ` · ${td.note}` : ''}`);
-            const createMethod = td.target === 'player' ? `${create}(playerid, ` : `${create}(`;
-            lines.push(`${varName} = ${createMethod}${pawnFloat(td.x)}, ${pawnFloat(td.y)}, ${pawnString(td.text)});`);
-            lines.push(`${prefix}LetterSize(${varName}, ${pawnFloat(td.letterWidth)}, ${pawnFloat(td.letterHeight)});`);
-            lines.push(`${prefix}TextSize(${varName}, ${pawnFloat(td.textSizeX)}, ${pawnFloat(td.textSizeY)});`);
-            lines.push(`${prefix}Alignment(${varName}, ${td.alignment});`);
-            lines.push(`${prefix}Color(${varName}, ${td.color});`);
-            lines.push(`${prefix}BoxColor(${varName}, ${td.boxColor});`);
-            lines.push(`${prefix}BackgroundColor(${varName}, ${td.background});`);
-            lines.push(`${prefix}SetOutline(${varName}, ${td.outline});`);
-            lines.push(`${prefix}SetShadow(${varName}, ${td.shadow});`);
-            lines.push(`${prefix}SetProportional(${varName}, ${td.proportional ? 1 : 0});`);
-            lines.push(`${prefix}UseBox(${varName}, ${td.box ? 1 : 0});`);
-            lines.push(`${prefix}SetSelectable(${varName}, ${td.selectable ? 1 : 0});`);
-            lines.push(`${prefix}Font(${varName}, ${td.font});`);
+            lines.push('// ' + td.name + ' — ' + td.target + (td.group ? ' · group "' + td.group + '"' : '') + (td.note ? ' · ' + td.note : ''));
+            const createMethod = td.target === 'player' ? create + '(playerid, ' : create + '(';
+            lines.push(varName + ' = ' + createMethod + pawnFloat(td.x) + ', ' + pawnFloat(td.y) + ', ' + pawnString(td.text) + ');');
+            lines.push(prefix + 'LetterSize(' + varName + ', ' + pawnFloat(td.letterWidth) + ', ' + pawnFloat(td.letterHeight) + ');');
+            lines.push(prefix + 'TextSize(' + varName + ', ' + pawnFloat(td.textSizeX) + ', ' + pawnFloat(td.textSizeY) + ');');
+            lines.push(prefix + 'Alignment(' + varName + ', ' + td.alignment + ');');
+            lines.push(prefix + 'Color(' + varName + ', ' + td.color + ');');
+            lines.push(prefix + 'BoxColor(' + varName + ', ' + td.boxColor + ');');
+            lines.push(prefix + 'BackgroundColor(' + varName + ', ' + td.background + ');');
+            lines.push(prefix + 'SetOutline(' + varName + ', ' + td.outline + ');');
+            lines.push(prefix + 'SetShadow(' + varName + ', ' + td.shadow + ');');
+            lines.push(prefix + 'SetProportional(' + varName + ', ' + (td.proportional ? 1 : 0) + ');');
+            lines.push(prefix + 'UseBox(' + varName + ', ' + (td.box ? 1 : 0) + ');');
+            lines.push(prefix + 'SetSelectable(' + varName + ', ' + (td.selectable ? 1 : 0) + ');');
+            lines.push(prefix + 'Font(' + varName + ', ' + td.font + ');');
             if (td.previewModel !== undefined) {
-                lines.push(`${prefix}SetPreviewModel(${varName}, ${td.previewModel});`);
+                lines.push(prefix + 'SetPreviewModel(' + varName + ', ' + td.previewModel + ');');
             }
             if (td.previewRot) {
                 const zoom = td.previewZoom ?? 1;
-                lines.push(`${prefix}SetPreviewRot(${varName}, ${pawnFloat(td.previewRot[0])}, ${pawnFloat(td.previewRot[1])}, ${pawnFloat(td.previewRot[2])}, ${pawnFloat(zoom)});`);
+                lines.push(prefix + 'SetPreviewRot(' + varName + ', ' + pawnFloat(td.previewRot[0]) + ', ' + pawnFloat(td.previewRot[1]) + ', ' + pawnFloat(td.previewRot[2]) + ', ' + pawnFloat(zoom) + ');');
             }
             if (td.previewVehCol) {
-                lines.push(`${prefix}SetPreviewVehCol(${varName}, ${td.previewVehCol[0]}, ${td.previewVehCol[1]});`);
+                lines.push(prefix + 'SetPreviewVehCol(' + varName + ', ' + td.previewVehCol[0] + ', ' + td.previewVehCol[1] + ');');
             }
             if (td.font === 4 && !isSpriteReference(td.text)) {
-                lines.push(`// NOTE: font 4 needs text in the form "txdname:texturename" — see samp-mcp textdraw_preview`);
+                lines.push('// NOTE: font 4 needs text in the form "txdname:texturename" — see samp-mcp textdraw_preview');
             }
             chunks.push(lines.join('\n'));
         }
@@ -1611,17 +1641,55 @@ export class TextdrawManager {
     }
 
     private renderDeclarations(list: TextdrawDef[]): string {
-        const globals = list.filter((td) => td.target === 'global');
-        const players = list.filter((td) => td.target === 'player');
-        const lines: string[] = [];
-        if (globals.length) {
-            lines.push('// Global textdraws');
-            for (const td of globals) lines.push(`new Text:${td.name} = Text:INVALID_TEXT_DRAW;`);
+        type VariableGroup = {
+            base: string;
+            target: TextdrawTarget;
+            dimensions: Map<number, Set<string>>;
+        };
+        const groups = new Map<string, VariableGroup>();
+        for (const td of list) {
+            const match = td.name.match(/^([A-Za-z_]\w*)((?:\s*\[[^\]]+\])*)$/);
+            const base = match ? match[1] : td.name;
+            const dimensions = match
+                ? Array.from(match[2].matchAll(/\[\s*([^\]]+?)\s*\]/g), (part) => part[1].trim())
+                : [];
+            if (td.target === 'player' && !dimensions.some((part) => part.toLowerCase() === 'playerid')) {
+                dimensions.unshift('playerid');
+            }
+            const key = td.target + ':' + base;
+            let group = groups.get(key);
+            if (!group) {
+                group = { base, target: td.target, dimensions: new Map<number, Set<string>>() };
+                groups.set(key, group);
+            }
+            dimensions.forEach((dimension, index) => {
+                const values = group!.dimensions.get(index) ?? new Set<string>();
+                values.add(dimension);
+                group!.dimensions.set(index, values);
+            });
         }
-        if (players.length) {
+
+        const lines: string[] = [];
+        for (const target of ['global', 'player'] as const) {
+            const targetGroups = Array.from(groups.values()).filter((group) => group.target === target);
+            if (!targetGroups.length) continue;
             if (lines.length) lines.push('');
-            lines.push('// Per-player textdraws');
-            for (const td of players) lines.push(`new PlayerText:${td.name}[MAX_PLAYERS] = {PlayerText:INVALID_TEXT_DRAW, ...};`);
+            lines.push(target === 'global' ? '// Global textdraws' : '// Per-player textdraws');
+            for (const group of targetGroups) {
+                const dimensions = Array.from(group.dimensions.entries())
+                    .sort((a, b) => a[0] - b[0])
+                    .map((entry) => {
+                        const parts = Array.from(entry[1]);
+                        if (parts.some((part) => /^(playerid|max_players)$/i.test(part))) return 'MAX_PLAYERS';
+                        const numeric = parts.filter((part) => /^\d+$/.test(part)).map(Number);
+                        if (numeric.length) return String(Math.max(...numeric) + 1);
+                        const constant = parts.find((part) => /^[A-Z_][A-Z0-9_]*$/.test(part));
+                        return constant ?? 'MAX_PLAYERS';
+                    });
+                const type = target === 'global' ? 'Text' : 'PlayerText';
+                const declaration = 'new ' + type + ':' + group.base + dimensions.map((size) => '[' + size + ']').join('');
+                lines.push(dimensions.length ? declaration + ';' : declaration + ' = Text:INVALID_TEXT_DRAW;');
+            }
         }
         return lines.join('\n');
     }
@@ -1629,11 +1697,14 @@ export class TextdrawManager {
     private renderModule(project: TextdrawProject, list: TextdrawDef[]): string {
         const globals = list.filter((td) => td.target === 'global');
         const players = list.filter((td) => td.target === 'player');
+        const gameModeGlobals = globals.filter((td) => !this.hasPlayerIndex(td.name));
+        const perPlayerGlobals = globals.filter((td) => this.hasPlayerIndex(td.name));
+        const perPlayer = [...perPlayerGlobals, ...players];
         const slug = slugifyId(project.name);
         const out: string[] = [];
-        out.push(`// ${slug} — generated by samp-mcp textdraw_export (mode=module)`);
+        out.push('// ' + slug + ' — generated by samp-mcp textdraw_export (mode=module)');
         out.push('// Drop into gamemodes/includes/system/' + slug + '.inc and register it in main.pwn:');
-        out.push(`//   #include "includes/system/${slug}.inc"`);
+        out.push('//   #include "includes/system/' + slug + '.inc"');
         out.push('#include <YSI_Coding\\y_hooks>');
         out.push('');
         if (globals.length) out.push(this.renderDeclarations(globals));
@@ -1642,40 +1713,40 @@ export class TextdrawManager {
             out.push(this.renderDeclarations(players));
         }
         out.push('');
-        if (globals.length) {
+        if (gameModeGlobals.length) {
             out.push('hook OnGameModeInit()');
             out.push('{');
-            out.push(indent(this.renderStatements(globals), 4));
+            out.push(indent(this.renderStatements(gameModeGlobals), 4));
             out.push('    return 1;');
             out.push('}');
         }
-        if (players.length) {
+        if (perPlayer.length) {
             out.push('');
             out.push('hook OnPlayerConnect(playerid)');
             out.push('{');
-            out.push(indent(this.renderStatements(players), 4));
+            out.push(indent(this.renderStatements(perPlayer), 4));
             out.push('    return 1;');
             out.push('}');
         }
         out.push('');
-        out.push('stock ' + `${slug}_ShowForPlayer(playerid)`);
+        out.push('stock ' + slug + '_ShowForPlayer(playerid)');
         out.push('{');
-        for (const td of globals) out.push(`    TextDrawShowForPlayer(playerid, ${td.name});`);
-        for (const td of players) out.push(`    PlayerTextDrawShow(playerid, ${td.name}[playerid]);`);
+        for (const td of globals) out.push('    TextDrawShowForPlayer(playerid, ' + td.name + ');');
+        for (const td of players) out.push('    PlayerTextDrawShow(playerid, ' + this.playerIndexedName(td.name) + ');');
         out.push('    return 1;');
         out.push('}');
         out.push('');
-        out.push('stock ' + `${slug}_HideForPlayer(playerid)`);
+        out.push('stock ' + slug + '_HideForPlayer(playerid)');
         out.push('{');
-        for (const td of globals) out.push(`    TextDrawHideForPlayer(playerid, ${td.name});`);
-        for (const td of players) out.push(`    PlayerTextDrawHide(playerid, ${td.name}[playerid]);`);
+        for (const td of globals) out.push('    TextDrawHideForPlayer(playerid, ' + td.name + ');');
+        for (const td of players) out.push('    PlayerTextDrawHide(playerid, ' + this.playerIndexedName(td.name) + ');');
         out.push('    return 1;');
         out.push('}');
         if (project.simpleModels.length) {
             out.push('');
             out.push('// Custom 0.3.DL UI textures referenced by this project:');
             for (const model of project.simpleModels) {
-                out.push(`//   AddSimpleModel(-1, ${model.baseid}, ${model.newid}, ${pawnString(model.dff)}, ${pawnString(model.txd)}); — hook it in OnGameModeInit`);
+                out.push('//   AddSimpleModel(-1, ' + model.baseid + ', ' + model.newid + ', ' + pawnString(model.dff) + ', ' + pawnString(model.txd) + '); — hook it in OnGameModeInit');
             }
         }
         return out.join('\n');

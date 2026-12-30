@@ -7,9 +7,10 @@
   "scripts": {
     "start": "node index.js",
     "build:samp": "npm --prefix samp run build",
-    "check": "node --check index.js && node --check scripts/ngrok.mjs && npm run test:logs && npm run test:ngrok && npm run build:samp",
+    "check": "node --check index.js && node --check scripts/ngrok.mjs && node --check scripts/build-runtime.mjs && npm run test:logs && npm run test:ngrok && npm run test:build-runtime && npm run build:samp",
     "test:logs": "node --test scripts/log-capture.test.mjs",
-    "test:ngrok": "node --test scripts/ngrok.test.mjs"
+    "test:ngrok": "node --test scripts/ngrok.test.mjs",
+    "test:build-runtime": "node --test scripts/build-runtime.test.mjs"
   },
   "engines": {
     "node": ">=21.7.3"

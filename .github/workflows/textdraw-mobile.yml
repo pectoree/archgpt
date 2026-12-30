@@ -5,10 +5,18 @@ on:
     branches:
       - fix/textdraw-mobile
       - fix/textdraw-editor-start
+      - fix/query-endpoint
     paths:
       - "index.js"
+      - "package.json"
+      - "scripts/build-runtime.mjs"
+      - "scripts/build-runtime.test.mjs"
       - "samp/src/index.ts"
       - "samp/src/textdraw.ts"
+      - "samp/src/client.ts"
+      - "samp/src/query-config.ts"
+      - "samp/scripts/client-test.mjs"
+      - "samp/scripts/query-config-test.mjs"
       - "samp/scripts/textdraw-mcp-test.mjs"
       - "samp/package.json"
       - ".github/workflows/build.yml"
@@ -18,9 +26,16 @@ on:
       - connect/host
     paths:
       - "index.js"
+      - "package.json"
+      - "scripts/build-runtime.mjs"
+      - "scripts/build-runtime.test.mjs"
       - "samp/src/index.ts"
       - "samp/src/textdraw.ts"
+      - "samp/src/client.ts"
+      - "samp/src/query-config.ts"
       - "samp/scripts/textdraw-mcp-test.mjs"
+      - "samp/scripts/client-test.mjs"
+      - "samp/scripts/query-config-test.mjs"
       - "samp/package.json"
       - ".github/workflows/build.yml"
       - ".github/workflows/textdraw-mobile.yml"
@@ -40,12 +55,44 @@ jobs:
         run: |
           node --check index.js
           node --test scripts/log-capture.test.mjs scripts/mcp-call.test.mjs scripts/github-variable.test.mjs
-      - name: Install samp-mcp dependencies
+      - name: Install root gateway dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install samp-mcp lint and regression dependencies
         run: npm install --prefix samp --no-audit --no-fund
       - name: Lint and build TextDraw editor
         run: |
           npm --prefix samp run lint
           npm --prefix samp run deadcode
           npm --prefix samp run build
+      - name: Test startup runtime build and artifact verification
+        run: node --test scripts/build-runtime.test.mjs
+      - name: Run query endpoint and UDP client regression tests
+        run: |
+          npm --prefix samp run test:query-config
+          npm --prefix samp run test:client
       - name: Run TextDraw import, preview and editor tests
         run: npm --prefix samp run test:textdraw
+      - name: Package updated files only
+        run: |
+          zip -q -r archgpt-update.zip \
+            .env.example \
+            .github/workflows/textdraw-mobile.yml \
+            README.md \
+            index.js \
+            package.json \
+            samp/package.json \
+            samp/scripts/client-test.mjs \
+            samp/scripts/query-config-test.mjs \
+            samp/src/client.ts \
+            samp/src/index.ts \
+            samp/src/query-config.ts \
+            samp/src/textdraw.ts \
+            scripts/build-runtime.mjs \
+            scripts/build-runtime.test.mjs
+      - name: Upload updated-files ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: archgpt-update
+          path: archgpt-update.zip
+          if-no-files-found: error
+          retention-days: 14

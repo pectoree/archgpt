@@ -198,10 +198,12 @@ test("launcher selects the bundled file-tools binary for Linux x64 or arm64", as
   assert.match(launcher, /existsSync\(BUNDLED_FILE_TOOLS\)/);
   assert.match(launcher, /process\.env\.SAMP_MCP_FILE_TOOLS_COMMAND = BUNDLED_FILE_TOOLS/);
   assert.match(workflow, /name: Package hosting delta ZIP/);
-  assert.match(workflow, /cp index\.js "\$stage\//);
-  assert.match(workflow, /git show HEAD:logs\.txt/);
-  assert.match(workflow, /scripts\/log-capture\.mjs/);
+  assert.match(workflow, /git diff --name-only -z "\$base" HEAD/);
+  assert.match(workflow, /cp -- "\$file" "\$stage\/\$file"/);
+  assert.match(workflow, /\.env\.\*/);
   assert.match(workflow, /samp\/dist\/index\.js/);
+  assert.match(workflow, /samp\/dist\/client\.js/);
+  assert.match(workflow, /samp\/dist\/query-config\.js/);
 });
 
 test("file tools and TextDraw import normalize paths inside the source mirror", async () => {

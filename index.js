@@ -186,13 +186,51 @@ async function sha256(file) {
   return createHash("sha256").update(content).digest("hex");
 }
 
+async function readGitCommit() {
+  return new Promise((resolve) => {
+    let output = "";
+    let settled = false;
+    let child;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => {
+      try { child?.kill("SIGTERM"); } catch {}
+      finish("");
+    }, 5000);
+    try {
+      child = spawn("git", ["rev-parse", "--verify", "HEAD"], {
+        cwd: APP_DIR,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      finish("");
+      return;
+    }
+    child.stdout?.on("data", (chunk) => {
+      output = (output + chunk.toString()).slice(-128);
+    });
+    child.once("error", () => finish(""));
+    child.once("close", (code) => {
+      const commit = output.trim();
+      finish(code === 0 && /^[a-f0-9]{40}$/i.test(commit) ? commit : "");
+    });
+  });
+}
+
 async function buildIdentity() {
   let packagedCommit = "";
   try {
     const buildInfo = JSON.parse(await readFile(path.join(APP_DIR, "build-info.json"), "utf8"));
     if (typeof buildInfo.commit === "string") packagedCommit = buildInfo.commit;
   } catch {}
-  const commit = process.env.GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.COMMIT_SHA || packagedCommit;
+  const declaredCommit = process.env.GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.COMMIT_SHA || packagedCommit;
+  const gitCommit = await readGitCommit();
+  const commit = gitCommit || declaredCommit;
+  const commitSource = gitCommit ? "git HEAD" : declaredCommit ? "deployment metadata (unverified)" : "unavailable";
   const inputs = [
     "index.js",
     "package.json",
@@ -219,7 +257,7 @@ async function buildIdentity() {
     catch { hashes.push(`${input}:unavailable`); }
   }
   const combined = createHash("sha256").update(hashes.join("\n")).digest("hex");
-  return { commit: commit || "unavailable", fileHash: combined, files: hashes };
+  return { commit: commit || "unavailable", commitSource, declaredCommit, fileHash: combined, files: hashes };
 }
 
 async function verifyLocalTool() {
@@ -517,8 +555,30 @@ async function start() {
   console.log(`[Archantum MCP] Node ${process.version}`);
   console.log(`[Archantum MCP] Port ${PORT}`);
   console.log(`[Archantum MCP] MCP_API_KEY SHA-256 fingerprint: ${createHash("sha256").update(MCP_API_KEY, "utf8").digest("hex").slice(0, 8)}`);
+  console.log("[Archantum MCP] Build: checking precompiled SA-MP runtime...");
+  const runtimeFiles = [
+    ["index.js", "resolveSampEndpoint"],
+    ["client.js", "remote.address"],
+    ["query-config.js", "DEFAULT_SAMP_QUERY_HOST"],
+  ];
+  for (const [file, marker] of runtimeFiles) {
+    const runtimePath = path.join(APP_DIR, "samp", "dist", file);
+    let source;
+    try {
+      source = await readFile(runtimePath, "utf8");
+    } catch {
+      throw new Error("Precompiled runtime missing: samp/dist/" + file + ". Build it in GitHub Actions before deploying.");
+    }
+    if (!source.includes(marker)) {
+      throw new Error("Precompiled runtime is outdated or invalid: samp/dist/" + file + ". Rebuild it in GitHub Actions.");
+    }
+  }
+  console.log("[Archantum MCP] Build: verified " + runtimeFiles.length + " precompiled runtime files; startup compilation skipped.");
   const identity = await buildIdentity();
-  console.log(`[Archantum MCP] Commit: ${identity.commit}`);
+  console.log(`[Archantum MCP] Commit: ${identity.commit} (${identity.commitSource})`);
+  if (identity.declaredCommit && identity.commit !== identity.declaredCommit) {
+    console.warn(`[Archantum MCP] Commit metadata mismatch: hosting declared ${identity.declaredCommit}; using Git HEAD.`);
+  }
   console.log(`[Archantum MCP] Build hash: ${identity.fileHash}`);
   for (const item of identity.files) console.log(`[Archantum MCP] Build input: ${item}`);
   await verifyLocalTool();
