@@ -43,7 +43,7 @@ Untuk kembali ke Cloudflare, hapus `TUNNEL_PROVIDER` atau set `TUNNEL_PROVIDER=c
 4. Atur `MCP_API_KEY` melalui environment variables panel atau file `.env` di folder aplikasi. Minimal 32 karakter; jangan commit file `.env` dan jangan cetak nilainya ke log.
 5. Restart aplikasi.
 
-Folder `samp/dist` di-commit bersama source. Startup panel menjalankan `node index.js` secara langsung, jadi aplikasi tidak bergantung pada `prestart`; startup memverifikasi bahwa `node_modules/.bin/samp-mcp` benar-benar mengarah ke `samp/dist/index.js` lokal dan mencetak versi serta SHA-256 entrypoint.
+Folder `samp/dist` di-commit bersama source sebagai fallback. Karena panel menjalankan `node index.js` secara langsung, `index.js` mengompilasi ulang `samp/src` ke `samp/dist` memakai TypeScript sebelum gateway dinyalakan; mekanisme ini tidak bergantung pada `prestart` atau perintah Console manual. Startup memverifikasi artefak `index.js`, `client.js`, dan `query-config.js`, memastikan executable `node_modules/.bin/samp-mcp` mengarah ke `samp/dist/index.js` lokal, lalu mencetak versi, SHA-256 entrypoint, dan hash build. Jika compiler tidak tersedia atau hasil compile tidak lolos verifikasi, gateway gagal start alih-alih menjalankan artefak lama.
 
 ## Endpoint
 
