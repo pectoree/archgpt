@@ -267,6 +267,13 @@ try {
     const pngHeight = isPng && screenshotBytes.length >= 24 ? screenshotBytes.readUInt32BE(20) : 0;
     check('textdraw_screenshot returns a valid PNG image', isPng && screenshotImage?.mimeType === 'image/png', `${pngWidth}x${pngHeight}`);
     check('textdraw_screenshot renders exact 640x480 dimensions', pngWidth === 640 && pngHeight === 480, `${pngWidth}x${pngHeight}`);
+    check(
+        'TextDraw screenshot uses a writable project-local temp filesystem',
+        typeof screenshotMeta?.runtimeTemp?.directory === 'string' &&
+            screenshotMeta.runtimeTemp.directory.includes(path.join('.samp-mcp', 'runtime-tmp')) &&
+            screenshotMeta.runtimeTemp.freeBytesAtStart > 0,
+        JSON.stringify(screenshotMeta?.runtimeTemp ?? null),
+    );
     const visibleBounds = screenshotMeta?.bounds?.filter((b) => b.visible) ?? [];
     check('textdraw_screenshot returns pixel and 640x448 grid bounds', screenshotMeta?.overlay === true && screenshotMeta?.bounds?.length === 3 && visibleBounds.length > 0 && visibleBounds.every((b) => typeof b.id === 'string' && typeof b.x === 'number' && typeof b.y === 'number' && typeof b.gridY === 'number'), `${visibleBounds.length} visible bounds`);
     check('screenshot pixel/grid Y mapping matches 640x480 scaling', visibleBounds.every((b) => Math.abs(b.y - b.gridY * (480 / 448)) <= 0.05), 'grid Y × 480/448 = screenshot pixel Y');

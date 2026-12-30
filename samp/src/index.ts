@@ -3,7 +3,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import * as dotenv from 'dotenv';
-import { readFile, realpath } from 'fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, mkdir, readFile, realpath, rm, statfs } from 'fs/promises';
 import { createHmac } from 'node:crypto';
 import pathModule from 'node:path';
 import { SampClient } from './client.js';
@@ -172,6 +173,47 @@ const ensureRoot = () => {
         throw new Error("No SAMP server root set. Use 'set_server_root' first.");
     }
 };
+
+/**
+ * Chromium and Puppeteer both use node:os.tmpdir() for unpacked runtime files
+ * and temporary browser profiles. Some hosting panels mount /tmp with a much
+ * smaller quota than the main container disk, so use a writable cache inside
+ * the configured project filesystem instead.
+ */
+async function prepareTextdrawBrowserTempDir(root: string): Promise<{
+    directory: string;
+    availableBytes: number;
+    chromiumCached: boolean;
+}> {
+    const realRoot = await realpath(root);
+    const requestedDir = pathModule.join(realRoot, '.samp-mcp', 'runtime-tmp');
+    await mkdir(requestedDir, { recursive: true });
+    const directory = await realpath(requestedDir);
+    const rootPrefix = realRoot.endsWith(pathModule.sep) ? realRoot : `${realRoot}${pathModule.sep}`;
+    if (!directory.startsWith(rootPrefix)) {
+        throw new Error('TextDraw temporary directory resolved outside the configured project root.');
+    }
+
+    // Verify that the selected filesystem accepts real directory writes.
+    const probe = await mkdtemp(pathModule.join(directory, '.write-test-'));
+    await rm(probe, { recursive: true, force: true });
+
+    // Chromium needs more headroom on its first extraction; cached installs
+    // only need room for a transient Puppeteer profile and screenshot data.
+    const chromiumCached = existsSync(pathModule.join(directory, 'chromium'))
+        && existsSync(pathModule.join(directory, 'fonts'))
+        && existsSync(pathModule.join(directory, 'libGLESv2.so'));
+    const filesystem = await statfs(directory);
+    const availableBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+    const requiredBytes = chromiumCached ? 64 * 1024 * 1024 : 512 * 1024 * 1024;
+    if (!Number.isFinite(availableBytes) || availableBytes < requiredBytes) {
+        const availableMiB = Math.max(0, Math.floor(availableBytes / (1024 * 1024)));
+        const requiredMiB = Math.ceil(requiredBytes / (1024 * 1024));
+        throw new Error(`TextDraw browser temp filesystem has ${availableMiB} MiB free; at least ${requiredMiB} MiB is required in ${directory}.`);
+    }
+
+    return { directory, availableBytes, chromiumCached };
+}
 
 function textdrawAccessToken(secret: string): string {
   return createHmac("sha256", secret)
@@ -1439,11 +1481,21 @@ server.tool(
   },
   async ({ project, overlay }) => {
     let browser: Awaited<ReturnType<typeof puppeteer.launch>> | undefined;
+    let runtimeTemp: Awaited<ReturnType<typeof prepareTextdrawBrowserTempDir>> | undefined;
     try {
       ensureRoot();
+      const root = pawn.serverRoot;
+      if (!root) throw new Error("No SAMP server root set. Use 'set_server_root' first.");
+      runtimeTemp = await prepareTextdrawBrowserTempDir(root);
+      // Node's os.tmpdir() reads TMPDIR at call time. Keep this setting for the
+      // process lifetime so Chromium extraction and Puppeteer profiles share
+      // the same known-writable filesystem, rather than a potentially tiny /tmp.
+      process.env.TMPDIR = runtimeTemp.directory;
+
       const projectName = project || 'default';
       const preview = await textdraw.buildPreview(projectName, {
-        exportPng: true,
+        // Assets are embedded in the HTML below; avoid writing redundant PNGs.
+        exportPng: false,
         inlineAssets: true,
         maxTextureSize: 256,
       });
@@ -1565,13 +1617,23 @@ server.tool(
               warnings: listed.warnings,
               missingTextures: preview.missingTextures,
               missingModels: preview.missingModels,
+              runtimeTemp: runtimeTemp ? {
+                directory: runtimeTemp.directory,
+                freeBytesAtStart: runtimeTemp.availableBytes,
+                chromiumCachedAtStart: runtimeTemp.chromiumCached,
+              } : null,
             }, null, 2),
           },
         ],
       };
     } catch (error: any) {
+      const code = typeof error?.code === 'string' ? ` [${error.code}]` : '';
+      const destination = typeof error?.path === 'string' ? ` (${error.path})` : '';
+      const tempInfo = runtimeTemp
+        ? `; temp=${runtimeTemp.directory}; free-at-start=${Math.floor(runtimeTemp.availableBytes / (1024 * 1024))} MiB`
+        : '';
       return {
-        content: [{ type: 'text' as const, text: `Error rendering TextDraw screenshot: ${error.message}` }],
+        content: [{ type: 'text' as const, text: `Error rendering TextDraw screenshot: ${error?.message ?? String(error)}${code}${destination}${tempInfo}` }],
         isError: true,
       };
     } finally {
