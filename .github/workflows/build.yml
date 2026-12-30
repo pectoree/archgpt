@@ -256,7 +256,7 @@ jobs:
             mkdir -p "$stage/$(dirname "$file")"
             cp -- "$file" "$stage/$file"
           done < <(git diff --name-only -z "$base" HEAD)
-                    for required in index.js client.js query-config.js; do
+                    for required in index.js client.js query-config.js textdraw.js; do
             source="samp/dist/$required"
             target="$stage/$source"
             test -s "$source" || {
@@ -266,9 +266,10 @@ jobs:
             mkdir -p "$(dirname "$target")"
             cp -- "$source" "$target"
           done
-          grep -F "resolveSampEndpoint" "$stage/samp/dist/index.js"
+                    grep -F "resolveSampEndpoint" "$stage/samp/dist/index.js"
           grep -F "remote.address" "$stage/samp/dist/client.js"
           grep -F "DEFAULT_SAMP_QUERY_HOST" "$stage/samp/dist/query-config.js"
+          grep -F "playerIndexedName" "$stage/samp/dist/textdraw.js"
           printf '%s\n' "{\"commit\":\"$(git rev-parse HEAD)\",\"builtAt\":\"$GITHUB_RUN_ID\"}" > "$stage/build-info.json"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/archgpt-connect-host-delta.zip" .)
           unzip -t "$RUNNER_TEMP/archgpt-connect-host-delta.zip"
