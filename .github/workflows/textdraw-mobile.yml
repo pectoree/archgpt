@@ -7,6 +7,9 @@ on:
       - fix/textdraw-editor-start
     paths:
       - "index.js"
+      - "package.json"
+      - "scripts/build-runtime.mjs"
+      - "scripts/build-runtime.test.mjs"
       - "samp/src/index.ts"
       - "samp/src/textdraw.ts"
       - "samp/src/client.ts"
@@ -22,9 +25,16 @@ on:
       - connect/host
     paths:
       - "index.js"
+      - "package.json"
+      - "scripts/build-runtime.mjs"
+      - "scripts/build-runtime.test.mjs"
       - "samp/src/index.ts"
       - "samp/src/textdraw.ts"
+      - "samp/src/client.ts"
+      - "samp/src/query-config.ts"
       - "samp/scripts/textdraw-mcp-test.mjs"
+      - "samp/scripts/client-test.mjs"
+      - "samp/scripts/query-config-test.mjs"
       - "samp/package.json"
       - ".github/workflows/build.yml"
       - ".github/workflows/textdraw-mobile.yml"
@@ -51,6 +61,8 @@ jobs:
           npm --prefix samp run lint
           npm --prefix samp run deadcode
           npm --prefix samp run build
+      - name: Test startup runtime build and artifact verification
+        run: node --test scripts/build-runtime.test.mjs
       - name: Run query endpoint and UDP client regression tests
         run: |
           npm --prefix samp run test:query-config
