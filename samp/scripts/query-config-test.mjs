@@ -1,15 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_SAMP_QUERY_HOST,
-  DEFAULT_SAMP_QUERY_PORT,
-  resolveSampEndpoint,
-} from '../dist/query-config.js';
+import { resolveSampEndpoint } from '../dist/query-config.js';
 
 test('uses the live deployment endpoint when the source mirror has no server.cfg', () => {
   assert.deepEqual(resolveSampEndpoint(), {
-    host: DEFAULT_SAMP_QUERY_HOST,
-    port: DEFAULT_SAMP_QUERY_PORT,
+    host: 'node.viancloud.my.id',
+    port: 7801,
   });
 });
 
