@@ -5,6 +5,7 @@ on:
     branches:
       - fix/textdraw-mobile
       - fix/textdraw-editor-start
+      - fix/query-endpoint
     paths:
       - "index.js"
       - "package.json"
