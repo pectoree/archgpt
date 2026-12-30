@@ -93,26 +93,26 @@ const playerArrayGamemode = [
     '        if (i == 0) SpeedoTD[playerid][0] = CreatePlayerTextDraw(playerid, 100.0, 200.0, "speed");',
     '        else SpeedoTD[playerid][1] = CreatePlayerTextDraw(playerid, 140.0, 200.0, "fuel");',
     '    }',
-    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][0], "SPD");
-    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][0], 0.25, 1.0);
-    '    PlayerTextDrawTextSize(playerid, SpeedoTD[playerid][0], 30.0, 12.0);
-    '    PlayerTextDrawSetPos(playerid, SpeedoTD[playerid][0], 102.0, 202.0);
-    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][0], 0xFFFFFFFF);
-    '    PlayerTextDrawBoxColor(playerid, SpeedoTD[playerid][0], 0x000000AA);
-    '    PlayerTextDrawBackgroundColor(playerid, SpeedoTD[playerid][0], 0x00000000);
-    '    PlayerTextDrawAlignment(playerid, SpeedoTD[playerid][0], 1);
-    '    PlayerTextDrawFont(playerid, SpeedoTD[playerid][0], 1);
-    '    PlayerTextDrawSetOutline(playerid, SpeedoTD[playerid][0], 1);
-    '    PlayerTextDrawSetShadow(playerid, SpeedoTD[playerid][0], 1);
-    '    PlayerTextDrawSetProportional(playerid, SpeedoTD[playerid][0], 1);
-    '    PlayerTextDrawUseBox(playerid, SpeedoTD[playerid][0], 1);
-    '    PlayerTextDrawSetSelectable(playerid, SpeedoTD[playerid][0], 1);
-    '    PlayerTextDrawSetPreviewModel(playerid, SpeedoTD[playerid][0], 411);
-    '    PlayerTextDrawSetPreviewRot(playerid, SpeedoTD[playerid][0], 0.0, 0.0, 0.0, 1.0);
-    '    PlayerTextDrawSetPreviewVehCol(playerid, SpeedoTD[playerid][0], 1, 2);
-    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][1], "FUEL");
-    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][1], 0.30, 1.1);
-    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][1], 0x00FF00FF);
+    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][0], "SPD");',
+    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][0], 0.25, 1.0);',
+    '    PlayerTextDrawTextSize(playerid, SpeedoTD[playerid][0], 30.0, 12.0);',
+    '    PlayerTextDrawSetPos(playerid, SpeedoTD[playerid][0], 102.0, 202.0);',
+    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][0], 0xFFFFFFFF);',
+    '    PlayerTextDrawBoxColor(playerid, SpeedoTD[playerid][0], 0x000000AA);',
+    '    PlayerTextDrawBackgroundColor(playerid, SpeedoTD[playerid][0], 0x00000000);',
+    '    PlayerTextDrawAlignment(playerid, SpeedoTD[playerid][0], 1);',
+    '    PlayerTextDrawFont(playerid, SpeedoTD[playerid][0], 1);',
+    '    PlayerTextDrawSetOutline(playerid, SpeedoTD[playerid][0], 1);',
+    '    PlayerTextDrawSetShadow(playerid, SpeedoTD[playerid][0], 1);',
+    '    PlayerTextDrawSetProportional(playerid, SpeedoTD[playerid][0], 1);',
+    '    PlayerTextDrawUseBox(playerid, SpeedoTD[playerid][0], 1);',
+    '    PlayerTextDrawSetSelectable(playerid, SpeedoTD[playerid][0], 1);',
+    '    PlayerTextDrawSetPreviewModel(playerid, SpeedoTD[playerid][0], 411);',
+    '    PlayerTextDrawSetPreviewRot(playerid, SpeedoTD[playerid][0], 0.0, 0.0, 0.0, 1.0);',
+    '    PlayerTextDrawSetPreviewVehCol(playerid, SpeedoTD[playerid][0], 1, 2);',
+    '    PlayerTextDrawSetString(playerid, SpeedoTD[playerid][1], "FUEL");',
+    '    PlayerTextDrawLetterSize(playerid, SpeedoTD[playerid][1], 0.30, 1.1);',
+    '    PlayerTextDrawColor(playerid, SpeedoTD[playerid][1], 0x00FF00FF);',
     '    return 1;',
     '}',
     '',
