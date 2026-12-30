@@ -71,3 +71,27 @@ jobs:
           npm --prefix samp run test:client
       - name: Run TextDraw import, preview and editor tests
         run: npm --prefix samp run test:textdraw
+      - name: Package updated files only
+        run: |
+          zip -q -r archgpt-update.zip \
+            .env.example \
+            .github/workflows/textdraw-mobile.yml \
+            README.md \
+            index.js \
+            package.json \
+            samp/package.json \
+            samp/scripts/client-test.mjs \
+            samp/scripts/query-config-test.mjs \
+            samp/src/client.ts \
+            samp/src/index.ts \
+            samp/src/query-config.ts \
+            samp/src/textdraw.ts \
+            scripts/build-runtime.mjs \
+            scripts/build-runtime.test.mjs
+      - name: Upload updated-files ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: archgpt-update
+          path: archgpt-update.zip
+          if-no-files-found: error
+          retention-days: 14
